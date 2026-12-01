@@ -1,0 +1,14 @@
+time_vn,action,config,status_code,total_tokens,input_tokens,thinking_tokens,output_tokens,duration_ms,payload_bytes,flag_set
+2026-12-01 09:28:05,extract,B0,200,2944,2085,757,102,7708,366935,none
+2026-12-01 09:57:25,extract,B0,504,,,,,30364,67282,none
+2026-12-01 11:52:24,extract,B1,200,2325,2087,0,238,7501,67323,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 11:53:31,extract,B1,200,2366,2087,0,279,4929,71327,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 11:54:28,extract,B1,200,2191,2099,0,92,3403,143712,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 11:54:58,extract,B1,200,2202,2099,0,103,3514,159744,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 11:55:51,extract,B1,200,2234,2099,0,135,4221,171528,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 11:56:20,extract,B1,200,2180,2085,0,95,3066,171912,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 11:57:12,extract,B1,200,2310,2085,0,225,3857,183428,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 12:00:06,extract,B1,200,2211,2101,0,110,5465,37739,"ai.chat.local_router,ai.chat.merge_calls,ai.chat.prompt_v2,ai.classify.local,ai.extract.image_1600,ai.extract.precheck_dedup,ai.extract.thinking_low,ai.extract.validator,ai.router.failover,ai.telemetry.upload"
+2026-12-01 12:04:09,extract,B0,200,3538,2087,1170,281,8414,67282,none
+2026-12-01 12:04:54,extract,B0,200,3610,2087,1265,258,8351,67282,none
+2026-12-01 12:05:15,extract,B0,200,3506,2087,1157,262,7642,71286,none

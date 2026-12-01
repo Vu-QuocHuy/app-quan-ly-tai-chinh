@@ -4,7 +4,7 @@ Lập ngày 30/11/2026, cập nhật 01/12/2026. Gốc rà soát: `integration/a
 
 ## 1. B0 so với `main` (luồng OCR)
 
-Cách kiểm: so diff với `main` @ 69bc60a, kèm test hai chiều của cờ. Chưa chạy trên app thật hay Supabase từ xa.
+Cách kiểm: so diff với `main` @ 69bc60a, kèm test hai chiều của cờ. Lượt rà soát này chưa chạy trên app thật hay Supabase từ xa; phần thử app web làm sau, ở mục 10.
 
 | Phần | Khi tắt cờ |
 | --- | --- |
@@ -56,6 +56,15 @@ python3 tool/benchmark/make_charts.py \
 Lệnh này cần matplotlib 3.9 trở lên (đã thử bằng 3.10.7).
 
 Quy tắc chọn: lần thành công đầu tiên của mỗi ảnh. Trung bình, p50, p95, token và số ca đúng khớp `docs/TV1_OPTIMIZATION_REPORT.md`.
+
+**Cách tính p95 không thống nhất** (tính lại từ CSV ngày 01/12/2026):
+
+| Cách tính p95 | B0 | B1 | Thay đổi |
+| --- | ---: | ---: | ---: |
+| Lấy hạng gần nhất, như bảng trong báo cáo TV1 | 27.302 ms | 14.404 ms | −47,2% |
+| Nội suy tuyến tính, như `benchmark_tv1_receipts.py` và `percentile_cont` trong database | 27.204 ms | 13.642 ms | −49,9% |
+
+p50 trong báo cáo (11.252 → 6.020 ms) khớp cách nội suy. Báo cáo chỉ nên dùng một cách và ghi rõ cách đó.
 
 **Phải ghi cạnh biểu đồ:** chỉ gồm request thành công; độ trễ đo từ script, không lấy từ `ai_request_metrics`. Trong các file nguồn đã dùng:
 
@@ -142,14 +151,52 @@ Công cụ đo đã sửa:
 | `python -m unittest` cho `tool/benchmark`, `tool/demo` | 46/46, 19/19 |
 | `tool/demo/controller`: kiểm hợp đồng (Python), `node --test` | 38 đạt (1 bỏ qua), 20/20 |
 
-Ảnh chụp màn rà soát được dựng bằng widget test ở khổ 390 dp với theme sáng. Chưa thử trên điện thoại thật hay trình duyệt thật.
+Cuối ngày 01/12, sau khi thử app (mục 10), chạy lại toàn bộ bảng này: cùng kết quả. Từ sau commit `d4d37a8` chỉ đổi tài liệu và thêm một file CSV, không đổi code.
+
+Ảnh chụp màn rà soát được dựng bằng widget test ở khổ 390 dp với theme sáng. Lúc rà soát chưa thử trên điện thoại thật hay trình duyệt; phần thử trên trình duyệt ở mục 10.
 
 ## 9. Còn lại
 
 | Việc | Trạng thái |
 | --- | --- |
-| T3.5 (Gemini 3.8) | Chưa đo được, xem mục 6 |
-| Gửi dữ liệu độ trễ cho TV4 | File đã có, chờ commit và push |
-| Thử app thật: cảnh 4–6, 5 ảnh trùng (M10), token `extract` trong `ai_request_metrics` | Chưa làm. Cảnh demo là việc của TV4 (T2.7); thử thêm để kiểm phần code TV1 đã sửa |
-| T6.1 (P2) đo bộ nhớ và thời gian xử lý ảnh | Cần điện thoại Android thật |
-| Đoạn TV1 trong báo cáo (T5.3) | TV1 viết lại bằng giọng của mình |
+| T3.5 (Gemini 3.8) | Chưa đo được, xem mục 6. Ngày 01/12 TV1 quyết định không thử thêm; chưa ghi nhận xác nhận của nhóm |
+| Gửi dữ liệu độ trễ cho TV4 | Có trên nhánh `fix/tv1-integration-review` (commit `d4d37a8`). Chưa merge vào `integration/ai-opt`; cần báo TV4 |
+| Thử app thật: cảnh 4–6, 5 ảnh trùng (M10), token `extract` trong `ai_request_metrics` | Đã thử trên bản web, xem mục 10. Chưa thử trên điện thoại. Không thay cho T2.7 của TV4 |
+| T6.1 (P2) đo bộ nhớ và thời gian xử lý ảnh | Chưa đo. TV1 có điện thoại Android thật, sẽ đo sau |
+| Đoạn TV1 trong báo cáo (T5.3) | Đã có dàn ý và bảng số ở `tv1-doan-bao-cao.md`; TV1 viết lại bằng giọng của mình |
+
+## 10. Thử app thật phần OCR trên bản web (01/12/2026)
+
+**Môi trường:** Flutter web bản debug trên Chrome headless; Supabase **local** riêng (`tv1-run`); Gemini thật, `gemini-3.6-flash`. 10 cờ `ai.*` trong database đều tắt; cấu hình do bản app gửi qua header (`AI_FLAG_PROFILE`). Không đặt biến override ở mục 3. Banner đúng `B0 – GỐC` và `B1 – TỐI ƯU`, không có `LỆCH CỜ`. Hai bản được chạy lần lượt ở bước đo OCR để tiết kiệm RAM. **Chưa thử trên điện thoại.** Kết quả này không thay cho T2.7 của TV4.
+
+Từng request (13 dòng của `ai_request_metrics`): `docs/ai-optimization/data/ocr_app_web_check_20261201.csv`. Dòng 09:28:05 là request thử bằng script khi dựng môi trường, không đi qua app. Đúng/sai trên màn hình được đọc lúc chạy, không có trong file CSV.
+
+| # | Kiểm | Kết quả |
+| --- | --- | --- |
+| T1 | Token suy luận, `receipt_normal.png` | **Đạt.** Cả hai bản đọc tổng 346.140 (khớp ảnh) và lưu được. Token suy luận: B0 1.170, B1 0. Token tổng: B0 3.538, B1 2.325 |
+| T2 | Chọn lại ảnh đã lưu | **Đạt.** B1 mở hóa đơn đã lưu, không thêm dòng `extract`. B0 thêm một dòng (3.610 token), sau đó mới báo "Hóa đơn này đã có trong danh sách." |
+| T3 (M10) | 5 ảnh khác nhau trong `train_images/`, B1 | **Đạt.** Lưu cả 5, chọn lại từng ảnh: **0 lượt `extract`** cho 5 lần chọn lại. Cả 5 lần app mở hóa đơn đã lưu |
+| T4 | Bật "Bóp méo tổng hóa đơn", `receipt_repeat.png` | **Đạt.** Cả hai bản hiện tổng 325.512 (trước thuế + thuế = 295.920). B1 tô cảnh báo ô Tổng. B0 chỉ có khung "Nên kiểm tra lại" (báo lệch số), không tô ô. Đã tắt công tắc |
+| T5 | Ô ngày, B1 | **Đạt cho ngày ở tương lai.** Ảnh tự vẽ ghi 25/12/2027: khung cảnh báo nêu ngày ở tương lai, ô ngày được tô, bộ chọn ngày mở được. Chưa chọn ngày mới, không lưu. Ca **thiếu ngày** chưa thử trên app, chỉ có test tự động |
+| T6 | `ai_request_benchmark`, `action='extract'` | **Đạt.** B0 và B1 tách theo `flag_set`; cột token có giá trị |
+| T7 | HTTP 504 | Chỉ ghi nhận. B0: 1/5 request (30.364 ms, `MODEL_TIMEOUT`), trong đó app 1/4. B1: 0/8. Thời gian lượt thành công qua app: B0 7.642–8.414 ms, B1 3.066–7.501 ms |
+
+T3, từng ảnh. Tổng và ngày hiển thị khớp đáp án ở cả 5 ảnh:
+
+| Ảnh | Tổng | Ngày | Chọn lại |
+| --- | ---: | --- | --- |
+| `mcocr_public_145013sbvwi` | 15.000 | 13/08/2020 | Bị chặn |
+| `mcocr_public_145014atzjl` | 27.000 | 14/08/2020 | Bị chặn |
+| `mcocr_public_145013tnlbk` | 24.700 | 09/08/2020 | Bị chặn |
+| `mcocr_public_145013tlipr` | 42.000 | 10/08/2020 | Bị chặn |
+| `mcocr_public_145014cgzmv` | 169.000 | 10/08/2020 | Bị chặn |
+
+**Không dùng các số ở mục này làm số đo hiệu quả.** Mỗi ca chỉ có vài request, hai cấu hình đọc bộ ảnh khác nhau, nên p50, p95 và trung bình trong `ai_request_benchmark` không so được giữa B0 và B1. Một lượt 504 cũng không đủ để suy ra tỉ lệ lỗi. Số đo cho báo cáo vẫn là ở mục 4 và 5.
+
+Không kiểm được trên web: phần sửa `requestId` (đường web không truyền `requestId`; chỉ có test tự động).
+
+**Ghi nhận thêm, chưa sửa:**
+
+- Màn rà soát hóa đơn báo `A RenderFlex overflowed by 12 pixels on the right` ở ô chọn "Danh mục chi tiêu" của từng dòng hàng (`review_invoice_screen.dart:912`), thấy trên cả B0 và B1, trong khung điện thoại của AI Lab. Hàm bố cục `_fieldPair` và ô chọn này giống hệt `main`, nên nhiều khả năng lỗi có từ trước. Chưa chạy `main` để tái hiện.
+- Số "Đã tiết kiệm: N lượt" trong AI Lab chỉ đếm lượt chat (`savedLlmCalls`, `ai_lab_counters.dart:44`). Ảnh trùng bị chặn được đếm vào `savedOcrCalls` nên không hiện ở đó. Giao diện này là phần của TV4.
+- Sau khi bấm lưu, thanh "Đang xử lý" còn hiện thêm một lúc rồi tự mất. Không phát sinh request.
