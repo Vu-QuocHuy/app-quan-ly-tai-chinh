@@ -8,7 +8,10 @@
 | O2 — ảnh đầu vào | Xoay EXIF, thu cạnh dài về 1600 px | 14 ảnh thật trên 1600 px giảm tổng dung lượng 54,15%. Trong 8 cặp gọi Gemini, cả hai bản đúng tổng 8/8 và ngày 7/8 sau retry. |
 | O3 — trần đầu ra | Thử 4096 token, từ chối phản hồi có `MAX_TOKENS` | Hóa đơn thật 20 dòng và văn bản mô phỏng 45 dòng đều đủ dòng, đúng tổng tiền và đúng ngày. |
 | O4 — ảnh trùng và retry | SHA-256 trên app, lưu kết quả theo yêu cầu ở backend | 5/5 ảnh trùng tránh gọi Gemini trong kiểm tra app. Một lần phát lại thực tế trả kết quả giống hệt trong 83 ms, lượt gốc 9.491 ms. |
-| O5 — cảnh báo | So tổng, thuế, giảm giá, dòng hàng và ngày | Cảnh báo 30/30 lỗi tổng tiền được mô phỏng và 0/30 tổng tiền đúng trong phép phát lại. |
+| O5 — cảnh báo | So tổng, thuế, giảm giá, dòng hàng và ngày | Cảnh báo 30/30 lỗi tổng tiền được mô phỏng và 0/30 tổng tiền đúng trong phép phát lại. Chưa đo được trên lỗi thật. |
+| T3.6 — `media_resolution=medium` | Thử trên 30 ảnh, thinking low | Đúng tổng 30/30, ngày 29/30; token trung bình 2.285,9 → 1.770,3. Đạt quy tắc trên mẫu, **chưa áp dụng vào B1**. |
+| T3.5 — Gemini 3.8 Flash | Chưa đo được | Model trả 503 (quá tải) ngày 30/11 và 01/12/2026. App tiếp tục dùng 3.6. |
+| Chạy lại trên bản tích hợp | Supabase local, 10 cờ bật | 16 ảnh thành công: tổng 16/16, ngày 15/16, không ảnh nào đổi đúng/sai so với B1 cũ. |
 
 Ngày đo: 2026-11-07. Mẫu cố định gồm 30 ảnh MC-OCR có nhãn người bán, ngày và tổng tiền tại `artifacts/tv1/sample.jsonl`. Mỗi ảnh được khóa bằng SHA-256. Các con số dưới đây là kết quả đã chạy, không phải mục tiêu trong tài liệu phân công.
 
@@ -122,6 +125,10 @@ Trước đây backend luôn trả `confidence = 0.75` cho `totalMinor`, đúng 
 
 Phát lại 30 kết quả B1 đã lưu qua parser Flutter và `InvoiceValidator.applyRuleConfidence`. Giữ cùng ngưỡng tô cảnh báo của app (< 0,75). Cả 30 tổng tiền khớp nhãn và 0/30 bị tô cảnh báo. Sau khi cố ý tăng riêng tổng tiền thêm 10.000 đồng trong mỗi kết quả, validator tô cảnh báo 30/30. Mẫu gốc có 0 tổng tiền sai, nên recall trên lỗi thực tế chưa xác định. Ca mô phỏng đánh giá lỗi riêng trường tổng tiền, với các trường khác giữ nguyên. Chạy lại bằng `flutter test tool/replay_tv1_warnings_test.dart --no-pub`.
 
+### Bổ sung 30/11/2026: cảnh báo cho ngày
+
+Khi bật `ai.extract.validator`, ngày hóa đơn trống hoặc ở tương lai nhận evidence `invoiceDate` với confidence 0.50, và ô ngày dùng màu cảnh báo như ô tiền. Trên 30 kết quả B1 đã lưu, quy tắc này báo nhầm 0/30. Nó không bắt được ca sai ngày duy nhất (đọc ra 2020-08-10), vì ngày đó hợp lệ. Chi tiết ở `docs/ai-optimization/tv1-ra-soat.md`.
+
 ## Kiểm tra bàn giao
 
 - Hai lượt Flutter đều đạt 20/20 kiểm tra. Lượt đầu bao phủ resize/EXIF, import và validator. Lượt sau bao phủ import, parser và màn rà soát, gồm ca xác nhận hai lần thử gửi cùng ID. Phép phát lại M5 cũng đạt.
@@ -137,3 +144,32 @@ Chạy riêng `gemini-3.6-flash` với `AI_EXTRACT_THINKING_LOW=true` và `AI_EX
 | Văn bản hóa đơn mô phỏng | 45/45 | 1.514 | Đúng cả hai | 6.650 ms |
 
 Kết quả nằm ở `artifacts/tv1/ocr_output_cap_live.json`. Giữ 4096 là cấu hình tùy chọn vì phép đo mới có một ảnh thật nhiều dòng. Nếu Gemini báo `MAX_TOKENS`, API từ chối kết quả thay vì lưu hóa đơn có thể thiếu dòng. Chưa tạo ca Gemini thực trả `MAX_TOKENS`. Tập phát lại M5 chưa có lỗi tổng tiền tự nhiên để tính recall thực tế.
+
+## Sau tích hợp (30/11 – 01/12/2026)
+
+Trên `integration/ai-opt`, O1 bật bằng cờ `ai.extract.thinking_low`. `AI_EXTRACT_THINKING_LOW` chỉ còn là biến ghi đè, áp cho cả B0, nên không dùng khi so B0 với B1. Chi tiết rà soát, các lỗi B0 đã sửa và kết quả kiểm thử ở `docs/ai-optimization/tv1-ra-soat.md`.
+
+### Chạy lại trên bản tích hợp
+
+Supabase local, 10 cờ bật, `gemini-3.6-flash`: 16 ảnh thành công, tổng tiền đúng 16/16, ngày đúng 15/16, không ảnh nào đổi đúng/sai so với B1 cũ; token trung bình 2.269 so với 2.268 trên cùng 16 ảnh. Các file đã lưu có 46 request, trong đó 21 lỗi 504, 7 lỗi 429 và 2 lỗi 502. Tỉ lệ 504 cao chưa rõ nguyên nhân.
+
+### T3.6 — độ phân giải ảnh medium
+
+Đã đo 30 ảnh với `gemini-3.6-flash`, thinking low và `AI_EXTRACT_MEDIA_RESOLUTION=medium`, rồi ghép lần thành công đầu tiên của từng ảnh (38 lượt gọi; lỗi được thử lại, nên độ trễ lần thành công không gồm thời gian chờ). So với B1 mặc định trên cùng 30 ảnh: tổng tiền 30/30, ngày 29/30 ở cả hai; token trung bình **2.285,9 → 1.770,3** mỗi ảnh; token ảnh ở `medium` trung bình **537,4**; chi phí ước tính **0,0022876 → 0,0019635 USD/ảnh (−14,2%)** theo giá đến 31/12/2026. File từng ảnh: `docs/ai-optimization/data/ocr_media_resolution.csv`.
+
+Giới hạn: mốc B1 là số đo cũ; token ảnh mặc định (trung bình 1.077) lấy từ lượt chạy lại 16 ảnh; file kết quả gốc không ghi cấu hình server.
+
+**Quyết định:** chưa áp dụng vào B1. Biến môi trường đổi cả B0; muốn áp dụng phải thêm cờ riêng và đo lại.
+
+### T3.5 — Gemini 3.8 Flash
+
+Chưa đo được: yêu cầu ngắn gửi thẳng tới `gemini-3.8-flash` trả HTTP 503 `UNAVAILABLE` ngày 30/11 và 01/12/2026. Giữ `gemini-3.6-flash` cho đến khi có đủ 30 kết quả 3.8 để so sánh.
+
+### Chi phí ước tính mỗi hóa đơn (30 cặp)
+
+Giá gói trả phí Standard theo [trang giá Gemini API](https://aistudio.google.com/docs/pricing), tra ngày 01/12/2026, USD cho 1 triệu token; 3.6 Flash và 3.8 Flash cùng giá. Token suy luận tính theo giá đầu ra. Các lượt đo dùng gói miễn phí, nên đây là ước tính.
+
+| Giai đoạn | Giá vào / ra | B0 | B1 | Thay đổi |
+| --- | --- | ---: | ---: | ---: |
+| Đến 31/12/2026 | 0,75 / 3,75 | 0,00611 | 0,00229 | −62,6% |
+| Từ 01/01/2027 | 1,50 / 7,50 | 0,01222 | 0,00458 | −62,6% |

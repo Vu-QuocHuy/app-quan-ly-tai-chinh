@@ -471,7 +471,7 @@ CSV: `question_id,group,flag_profile,run,route,llm_calls,cloud_calls,duration_ms
 
 **Files:** dùng `tool/benchmark_tv1_receipts.py` (nhánh TV1); thêm tham số `--model`.
 
-- [ ] **Step 1:** Xác nhận server đọc tên mô hình từ env nào (đọc `ai-api/index.ts`); nếu chưa có env override thì thêm `AI_EXTRACT_MODEL` (mặc định giữ `gemini-3.6-flash`) và một test Deno nhỏ cho hàm chọn model.
+- [x] **Step 1:** Xác nhận server đọc tên mô hình từ env nào (đọc `ai-api/index.ts`); nếu chưa có env override thì thêm `AI_EXTRACT_MODEL` (mặc định giữ `gemini-3.6-flash`) và một test Deno nhỏ cho hàm chọn model.
 - [ ] **Step 2:** Chạy 30 ảnh MC-OCR cũ với cờ `thinking_low` ON cho `gemini-3.8-flash`, cùng bộ ảnh và đo token, độ trễ TB/p95, đúng/sai tổng tiền và ngày (30 lượt gọi).
 - [ ] **Step 3: Quyết định (ghi lại):** chấp nhận 3.8 chỉ khi tổng tiền không hơn 0 ca sai so với 3.6 (30/30) và ngày không dưới 29/30; nếu chấp nhận, đổi mặc định và tính lại chi phí 200 người dùng (kỳ vọng ≈ 27,45 USD/tháng theo spec; ghi số thật).
 - [ ] **Step 4:** Lưu `docs/ai-optimization/data/ocr_model_compare.csv`.
@@ -480,9 +480,9 @@ CSV: `question_id,group,flag_profile,run,route,llm_calls,cloud_calls,duration_ms
 
 **Owner:** TV1 · **Depends on:** T3.5
 
-- [ ] **Step 1:** Kiểm tra tài liệu Gemini hiện hành về tên tham số `media_resolution` (cấp `generationConfig` hay cấp từng phần ảnh với model 3.x). Ghi nguồn vào commit.
-- [ ] **Step 2:** Thêm vào `buildExtractGenerationConfig` một tùy chọn `mediaResolution?: "medium"` đọc từ env `AI_EXTRACT_MEDIA_RESOLUTION` (mặc định không đặt, không đổi hành vi); mở rộng test `extract_config_test.ts`: `'không đặt mediaResolution khi env rỗng'`, `'đặt medium khi env = medium'`.
-- [ ] **Step 3:** Chạy 30 ảnh, thinking low, so token ảnh và độ chính xác. Áp dụng theo quy tắc chung ở Global Constraints. Lưu `docs/ai-optimization/data/ocr_media_resolution.csv`.
+- [x] **Step 1:** Kiểm tra tài liệu Gemini hiện hành về tên tham số `media_resolution` (cấp `generationConfig` hay cấp từng phần ảnh với model 3.x). Ghi nguồn vào commit. Nguồn: REST discovery v1beta (`GenerationConfig.mediaResolution`), xem `docs/ai-optimization/tv1-ra-soat.md` mục 5.
+- [x] **Step 2:** Thêm vào `buildExtractGenerationConfig` một tùy chọn `mediaResolution?: "medium"` đọc từ env `AI_EXTRACT_MEDIA_RESOLUTION` (mặc định không đặt, không đổi hành vi); mở rộng test `extract_config_test.ts`: `'không đặt mediaResolution khi env rỗng'`, `'đặt medium khi env = medium'`.
+- [x] **Step 3:** Chạy 30 ảnh, thinking low, so token ảnh và độ chính xác. Áp dụng theo quy tắc chung ở Global Constraints. Lưu `docs/ai-optimization/data/ocr_media_resolution.csv`.
 
 ### Task 3.7: Tổng hợp số liệu và biểu đồ — **`summarize_chat.py` ĐÃ LÀM (19 test); `make_charts.py` chưa**
 
@@ -625,6 +625,6 @@ Chỉ trình bày ở Chương 7 của báo cáo như hướng mở (API beta, c
 - Từ chối `MAX_TOKENS` (`MODEL_OUTPUT_TRUNCATED`) áp vô điều kiện cho mọi lời gọi Gemini (kể cả chat khi failover). Câu bị cắt vốn đã lỗi JSON ở B0 nên chỉ khác mã lỗi.
 - **Rủi ro deploy (TV1):** `extractOnce` luôn gọi RPC `ocr_replay` (kể cả B0, thêm 2 lời gọi nhỏ) và **fail 503 `OCR_REPLAY_UNAVAILABLE` nếu migration `20261122000000` chưa áp**. Phải `db push` trước khi deploy `ai-api` (T1.9).
 - **Dữ liệu demo:** nợ (debt) chỉ lưu cục bộ (SharedPreferences), không có trong cloud → seed SQL không phủ được; Q04/Q33 cần nhập tay 3 khoản nợ giống nhau ở hai bản demo (xem `tool/demo/README.md` trên nhánh `feat/tv4-demo-seed`).
-- Model OCR được chọn (3.6 hay 3.8): … (T3.5)
-- Có áp `media_resolution` medium không: … (T3.6)
+- Model OCR được chọn (3.6 hay 3.8): **tiếp tục dùng 3.6. T3.5 chưa hoàn thành:** `gemini-3.8-flash` trả 503 (quá tải) ngày 30/11 và 01/12/2026, chưa có số so sánh. Theo [trang giá](https://aistudio.google.com/docs/pricing) tra ngày 01/12, hai model cùng giá, nên kỳ vọng ≈ 27 USD/tháng của spec không còn cơ sở. (T3.5)
+- Có áp `media_resolution` medium không: **chưa áp dụng.** Đạt quy tắc trên 30 ảnh (tổng 30/30, ngày 29/30, token −22,6%, chi phí ước tính −14,2%), nhưng mới bật được bằng biến môi trường, mà biến này đổi cả B0; muốn áp dụng phải thêm cờ riêng và đo lại B1. (T3.6)
 - Giữ Flutter 3.47.1 hay nâng 3.47.8: … (T4.1)

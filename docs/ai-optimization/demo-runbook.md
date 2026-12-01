@@ -126,9 +126,9 @@ Chọn **Hủy** trên thẻ xác nhận (không ghi giao dịch vào tài kho�
 - Token suy luận: 1.025 giảm về 0, tức **−100%**.
 - Độ trễ trung bình: 14.457 ms giảm còn 7.022 ms, tức **−51,4%**.
 - Tổng tiền đúng **30/30** ở cả hai bản; không ảnh nào đổi đúng/sai.
-- Chi phí mỗi hóa đơn giảm: ⏳ chờ số đo T3.5 / Bảng 6.6 (spec nêu −62,6% nhưng con số này chưa có trong báo cáo TV1).
+- Chi phí ước tính mỗi hóa đơn giảm **62,6%**: 0,00611 → 0,00229 USD theo giá đến 31/12/2026; từ 01/01/2027 là 0,01222 → 0,00458 USD. Đây là ước tính từ token và giá niêm yết (báo cáo TV1, "Chi phí ước tính mỗi hóa đơn"), không phải hóa đơn thật. Khi chiếu số tuyệt đối phải nói rõ giai đoạn giá.
 
-Lưu ý khi nói: một ảnh đơn lẻ trên màn hình có thể nhanh/chậm khác trung bình vì độ trễ phụ thuộc tải Gemini lúc đó. Chuyển sang slide box plot **chỉ khi** đã có dữ liệu độ trễ từng ảnh (⏳ chờ dữ liệu thô từ TV1); nếu chưa có thì dùng slide cột chồng token (`figures/token_stack_b0_b1.png`).
+Lưu ý khi nói: một ảnh đơn lẻ trên màn hình có thể nhanh/chậm khác trung bình vì độ trễ phụ thuộc tải Gemini lúc đó. Dữ liệu độ trễ từng ảnh của TV1 ở `data/ocr_latency_b0.json` và `data/ocr_latency_b1.json` (lệnh vẽ trong `tv1-ra-soat.md` mục 4). Chuyển sang slide box plot **chỉ khi** hình đã được vẽ, và ghi cạnh hình rằng chỉ gồm request thành công; nếu chưa vẽ thì dùng slide cột chồng token (`figures/token_stack_b0_b1.png`).
 
 **Lời nói:** "Cùng một hóa đơn, bên phải mất cả phần suy luận: giảm ba mươi phẩy tám phần trăm token và nhanh hơn khoảng một nửa trên 30 ảnh nhóm đã đo. Độ chính xác tổng tiền giữ nguyên, ba mươi trên ba mươi."
 
@@ -195,7 +195,7 @@ Nếu cả 9Router lẫn Gemini lỗi (`AI_DEGRADED`): câu trả lời vẫn hi
 
 **Thao tác:** chuyển sang slide bảng chi phí.
 
-- Theo spec (§5.2): chi phí hằng tháng giảm từ **147 xuống 55 USD** (và khoảng **27 USD** nếu chuyển sang Gemini 3.8 Flash). Đây là số của spec, **chưa** được kiểm lại bằng số đo: ⏳ chờ số đo T3.5 (3.8 Flash) và Bảng 6.6 / T5.3 (bảng 100 và 200 người dùng).
+- Theo spec (§5.2): chi phí hằng tháng giảm từ **147 xuống 55 USD**. Đây là số của spec, **chưa** được kiểm lại bằng số đo: ⏳ chờ Bảng 6.6 / T5.3 (bảng 100 và 200 người dùng). **Không đọc con số khoảng 27 USD với Gemini 3.8 Flash:** trang giá tra ngày 01/12/2026 ghi 3.6 và 3.8 cùng giá, và 3.8 chưa đo được.
 - Phần giảm đã đo chắc chắn: token OCR −30,8% (mục cảnh 4). Phần giảm lượt gọi chat: ⏳ chờ số đo T3.3.
 
 **Lời nói:** "Bài toán chi phí đặt ra ban đầu đã được trả lời bằng số: giảm token OCR, bỏ lượt gọi thừa ở chat, và chặn ảnh trùng. Bảng này tính cho 100 và 200 người dùng." (Chỉ đọc con số trên slide nếu đã được điền từ Bảng 6.6.)
@@ -225,18 +225,18 @@ Số đo lấy từ báo cáo TV1 hoặc ghi rõ chưa đo. Phần "chưa đo" s
 
 | Câu hỏi | Ý trả lời (số liệu hoặc nguồn) |
 |---|---|
-| Sao dùng Gemini 3.6 mà không dùng 3.8 hay Gemini 4? | 3.8 Flash: đã thử với bộ 30 ảnh, kết quả ⏳ chờ số đo T3.5 (quyết định đổi mặc định chỉ khi tổng tiền không kém 3.6, tức 30/30). Gemini 4 Argon là model frontier, đắt hơn, chưa phát hành rộng, không phù hợp cho tác vụ trích xuất: đã cân nhắc và loại bỏ |
+| Sao dùng Gemini 3.6 mà không dùng 3.8 hay Gemini 4? | 3.8 Flash: nhóm **chưa đo được** vì model trả 503 (quá tải) khi thử ngày 30/11 và 01/12/2026, nên giữ 3.6, model đã đo đủ 30 ảnh. Chỉ đổi khi 3.8 đúng tổng không kém 30/30, ngày không dưới 29/30 và chi phí mỗi ảnh thấp hơn. Hai model đang cùng đơn giá. Gemini 4 Argon là model frontier, đắt hơn, chưa phát hành rộng, không phù hợp cho tác vụ trích xuất: đã cân nhắc và loại bỏ |
 | Sao Flutter 3.47 mà không phải 3.50? Android API bao nhiêu? | Nâng lên 3.47.8 (bản vá có cập nhật BoringSSL); chưa lên 3.50 vì bản này mới ra khoảng hai tuần và đánh dấu `package:flutter/material.dart` là deprecated. Chi tiết trong spec §4. Kết quả nâng Flutter và API 37: ⏳ chờ số đo T4.1 / T4.2 |
 | Router bằng luật thì có gì mới? Sao không dùng router học máy như RouteLLM? | Router luật tất định: không cần tải model, kiểm thử được bằng unit test, an toàn với lệnh ghi (0 lệnh ghi bị định tuyến nhầm là điều kiện chấp nhận, kết quả ⏳ chờ số đo T3.3). Thời gian định tuyến: ⏳ chờ số đo T3.3 (M9 p50). Router học máy cần dữ liệu huấn luyện và thêm độ trễ. Hybrid LLM và RouteLLM đưa ra nguyên tắc chung; nhóm áp dụng vào ràng buộc của mobile |
 | 30 ảnh có đủ không? | So sánh theo cặp trên cùng 30 ảnh: token giảm trên 30/30 ảnh, nhanh hơn trên 27/30 ảnh, tổng tiền đúng 30/30 ở cả hai bản, không ảnh nào đổi đúng/sai. Ngày đúng 29/30 ở cả hai (cùng một ảnh sai). p95 chỉ mang tính mô tả (đã ghi trong báo cáo TV1); độ trễ đo ở nhiều đợt, nhiều khóa, nên chịu ảnh hưởng tải Gemini lúc đó, token ổn định hơn độ trễ |
 | `thinkingLevel=low` có rủi ro với hóa đơn khó không? | Có hậu kiểm số học (O5) và từ chối kết quả khi gặp `MAX_TOKENS`. Trong đợt 1 (14 ảnh), B0 có 7 lần timeout 30 giây trên các ảnh khác nhau, B1 có 2 lần (cả hai thử lại đều thành công). Mẫu nhỏ nên chỉ mang tính mô tả |
-| Thu nhỏ ảnh có giảm token không? | Chưa kết luận được. 30 ảnh thật đều ≤ 1600 px nên ảnh gửi đi ở B0 và B1 giống hệt nhau: toàn bộ mức giảm 30,8% đến từ `thinkingLevel=low`. Thu nhỏ giảm dung lượng upload (14 ảnh thật trên 1600 px: −54,15% byte) nhưng chênh lệch token Gemini trên 8 cặp quá nhỏ để kết luận. Đây là phát hiện nhóm chủ động báo cáo. Thử `media_resolution` medium: ⏳ chờ số đo T3.6 |
+| Thu nhỏ ảnh có giảm token không? | Chưa kết luận được. 30 ảnh thật đều ≤ 1600 px nên ảnh gửi đi ở B0 và B1 giống hệt nhau: toàn bộ mức giảm 30,8% đến từ `thinkingLevel=low`. Thu nhỏ giảm dung lượng upload (14 ảnh thật trên 1600 px: −54,15% byte) nhưng chênh lệch token Gemini trên 8 cặp quá nhỏ để kết luận. Đây là phát hiện nhóm chủ động báo cáo. Thử `media_resolution=medium` trên 30 ảnh: tổng đúng 30/30, ngày 29/30, token tổng trung bình 2.285,9 → 1.770,3, chi phí ước tính giảm 14,2% so với B1 (mốc B1 đo trước đó). **Chưa áp dụng vào B1**, nên không xuất hiện trên bản demo |
 | Prompt caching thì sao? | Ngưỡng implicit cache của Gemini 3.6 Flash là 4.096 token (theo spec §5.4), prompt hiện ngắn hơn nên chưa áp dụng được. Prompt đã sắp xếp sẵn để dùng khi đủ ngưỡng |
 | Chặn ảnh trùng hoạt động thế nào, có sai không? | Hash SHA-256 trên app, 5/5 ảnh trùng tránh được lượt gọi VLM; backend lưu kết quả theo `requestId` + hash, phát lại 83 ms so với 9.491 ms. Giới hạn: chỉ áp dụng cho ảnh có byte giống hệt, ảnh chụp lại hoặc mã hóa lại có hash khác |
 | Cảnh báo lệch tổng có báo nhầm nhiều không? Có bắt được lỗi thật không? | 0/30 hóa đơn đúng bị tô cảnh báo; 30/30 lỗi mô phỏng (+10.000 đồng vào tổng) bị bắt. Recall trên lỗi OCR tự nhiên **chưa xác định** vì chưa có tập lỗi gán nhãn |
 | Chat tối ưu bớt được bao nhiêu lượt gọi? Có làm câu trả lời kém đi không? | Thiết kế: tra cứu 3 → 0 lượt (local router), câu suy luận 3 → 1 lượt (gộp lượt). Số đo trên bộ 40 câu: ⏳ chờ số đo T3.3 (M6, M7, M9, `contains_expected`; điều kiện chấp nhận: `misrouted_write` = 0 và tỉ lệ trả lời đúng ở B1 không thấp hơn B0) |
 | Khi nhà cung cấp chính lỗi thì sao? | Circuit breaker + failover sang Gemini + hoàn quota; nếu cả hai lỗi thì trả lời cục bộ, huy hiệu `⚠ CỤC BỘ (AI_DEGRADED)`. Số đo kịch bản 429 (10 câu): ⏳ chờ số đo T3.4 |
-| Chi phí giảm bao nhiêu với 100/200 người dùng? | Theo spec: 147 → 55 USD/tháng, khoảng 27 USD nếu dùng 3.8 Flash. Bảng chi tiết 100/200 người dùng và số đo chính thức: ⏳ chờ số đo T3.5 và T5.3 (Bảng 6.6) |
+| Chi phí giảm bao nhiêu với 100/200 người dùng? | Mỗi hóa đơn OCR: giảm ước tính 62,6% (0,00611 → 0,00229 USD theo giá đến 31/12/2026). Theo spec: 147 → 55 USD/tháng. Bảng chi tiết 100/200 người dùng: ⏳ chờ T5.3 (Bảng 6.6) |
 | Tối ưu này "di động" ở chỗ nào? | Offloading thiết bị – đám mây (0 lượt gọi với câu tra cứu), giảm request mạng, giảm byte tải lên (ảnh 1600 px, chặn ảnh trùng), xử lý trong isolate; (P2) bộ nhớ và thời gian xử lý ảnh theo giới hạn Android 17: ⏳ chờ số đo T6.1 nếu làm |
 
 ---
@@ -251,12 +251,9 @@ Mỗi dòng là một chỗ `⏳` trong tài liệu này. Khi task tương ứng
 | 2 | Thời gian phản hồi chat B0 và B1 (M9 p50/p95), nội dung huy hiệu `· … ·` | Cảnh 1, 2; Q&A (thời gian định tuyến) | T3.3 |
 | 3 | Tỉ lệ cục bộ (M7), `misrouted_write` = 0, tỉ lệ trả lời đúng B1 so với B0 | Cảnh 3; Q&A | T3.3 |
 | 4 | Số đo failover 429 (10 câu 200 OK, `provider = gemini`, `failover = true`, circuit mở từ lần thứ 4), kịch bản `AI_DEGRADED` và quota hoàn | Cảnh 7; Q&A | T3.4 |
-| 5 | Kết quả Gemini 3.8 Flash so với 3.6 Flash (token, độ trễ, đúng tổng/ngày) và chi phí tính lại | Cảnh 8; Q&A | T3.5 |
-| 6 | Kết quả thử `media_resolution` medium | Q&A (thu nhỏ ảnh) | T3.6 |
-| 7 | Mức giảm chi phí mỗi hóa đơn OCR (spec nêu −62,6%, chưa có trong báo cáo TV1) | Cảnh 4 | T3.5 và Bảng 6.6 (T5.3) |
-| 8 | Bảng chi phí 100 và 200 người dùng (spec nêu 147 → 55 USD, khoảng 27 USD với 3.8; chưa kiểm lại bằng số đo) | Cảnh 8; Q&A | T3.5, T5.3 |
-| 9 | Độ trễ từng ảnh (dữ liệu thô 30 ảnh) để vẽ box plot có vạch timeout 30 s; cho đến lúc đó chỉ dùng hình cột chồng token | Cảnh 4 | TV1 cung cấp, rồi chạy `make_charts.py --latency-b0 … --latency-b1 …` (T3.7) |
-| 10 | Hai câu suy luận cụ thể dùng ở cảnh 7 và ảnh mẫu dùng ở cảnh 6 | Cảnh 6, 7 | T2.7 |
-| 11 | Kết quả nâng Flutter 3.47.8 và target SDK 37 | Q&A (Flutter, Android) | T4.1, T4.2 |
-| 12 | Bộ nhớ và thời gian xử lý ảnh trên điện thoại thật (chỉ nếu làm) | Q&A ("di động") | T6.1 |
+| 5 | Kết quả Gemini 3.8 Flash so với 3.6 Flash (token, độ trễ, đúng tổng/ngày) và chi phí tính lại. Chưa đo được; nếu không đo kịp thì bỏ dòng này và giữ câu trả lời "chưa đo được" ở Q&A | Q&A (chọn model) | T3.5 |
+| 6 | Bảng chi phí 100 và 200 người dùng (spec nêu 147 → 55 USD; chưa kiểm lại bằng số đo) | Cảnh 8; Q&A | T5.3 |
+| 7 | Hai câu suy luận cụ thể dùng ở cảnh 7 và ảnh mẫu dùng ở cảnh 6 | Cảnh 6, 7 | T2.7 |
+| 8 | Kết quả nâng Flutter 3.47.8 và target SDK 37 | Q&A (Flutter, Android) | T4.1, T4.2 |
+| 9 | Bộ nhớ và thời gian xử lý ảnh trên điện thoại thật (chỉ nếu làm) | Q&A ("di động") | T6.1 |
 | 13 | Thời lượng từng cảnh khi chạy thật (bảng 330 s là dự kiến) | Phần B | T2.7, T5.6 |
