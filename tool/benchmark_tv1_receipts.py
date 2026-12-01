@@ -60,6 +60,14 @@ def summary(rows):
     }
 
 
+def _image_tokens(usage):
+    details = usage.get("promptTokensDetails") if isinstance(usage, dict) else None
+    if not isinstance(details, list):
+        return None
+    counts = [item.get("tokenCount") for item in details if isinstance(item, dict) and item.get("modality") == "IMAGE"]
+    return sum(counts) if counts and all(isinstance(count, int) for count in counts) else None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -73,6 +81,7 @@ def main():
     run.add_argument("--sample", type=Path, required=True)
     run.add_argument("--payload-manifest", type=Path)
     run.add_argument("--variant", required=True)
+    run.add_argument("--model", help="Record the server-side GEMINI_MODEL requested for this run")
     run.add_argument("--output", type=Path, required=True)
     run.add_argument("--config", type=Path, default=Path("config/supabase.groq.local.json"))
     run.add_argument("--pause-seconds", type=float, default=2.1)
@@ -131,6 +140,7 @@ def main():
         image_bytes = image_path.read_bytes()
         record = {
             "variant": args.variant, "image_id": gold["image_id"],
+            "requested_model": args.model,
             "request_id": str(uuid.uuid4()), "original_bytes": Path(gold["image_path"]).stat().st_size,
             "payload_bytes": len(image_bytes), "mime_type": mime_type,
         }
@@ -152,6 +162,8 @@ def main():
                 "date_correct": _date_key(invoice.get("invoiceDate") or "") == gold["date_key"],
                 "tokens": usage.get("totalTokenCount") if isinstance(usage, dict) else None,
                 "input_tokens": usage.get("promptTokenCount") if isinstance(usage, dict) else None,
+                # T3.6: shows whether media_resolution really changed the image cost.
+                "image_tokens": _image_tokens(usage),
                 "thinking_tokens": usage.get("thoughtsTokenCount") if isinstance(usage, dict) else None,
                 "output_tokens": usage.get("candidatesTokenCount") if isinstance(usage, dict) else None,
                 "model_version": response.get("modelVersion"),

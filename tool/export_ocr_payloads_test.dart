@@ -12,6 +12,9 @@ void main() {
     if (samplePath == null || outputPath == null) {
       throw StateError('Set FINMI_BENCH_SAMPLE and FINMI_BENCH_PAYLOAD_DIR.');
     }
+    // `ai.extract.image_1600` (O2). Off exports the B0 images, on the B1 ones.
+    final use1600Profile =
+        Platform.environment['FINMI_BENCH_IMAGE_1600'] == 'true';
     final output = Directory(outputPath)..createSync(recursive: true);
     final rows = File(samplePath).readAsLinesSync().where((line) => line.trim().isNotEmpty);
     final manifest = File('${output.path}/payload_manifest.jsonl').openWrite();
@@ -30,7 +33,7 @@ void main() {
         _ => 'image/jpeg',
       };
       final payload = await optimizeReceiptImageForOcr(
-        sourceBytes, mimeType: mimeType,
+        sourceBytes, mimeType: mimeType, use1600Profile: use1600Profile,
       );
       final target = File('${output.path}/${index++}.payload');
       await target.writeAsBytes(payload.bytes);
