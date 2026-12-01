@@ -1,10 +1,12 @@
 import '../localization/app_strings.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/data/supabase_auth_service.dart';
+import '../../features/chat/application/chat_metrics.dart';
 import '../../features/chat/data/ai_chat_client.dart';
 import '../../features/chat/data/chat_history_store.dart';
 import '../../features/chat/domain/local_chat_assistant.dart';
@@ -44,7 +46,10 @@ import '../../features/sync/data/drift_sync_cursor_store.dart';
 import '../../features/sync/data/supabase_sync_gateway.dart';
 import '../../features/sync/domain/sync_gateway.dart';
 import '../../features/sync/domain/sync_models.dart';
+import '../config/ai_flag_overrides.dart';
 import '../config/feature_flags.dart';
+import '../monitoring/ai_lab_store.dart';
+import '../monitoring/ai_telemetry.dart';
 import '../database/app_database.dart';
 import '../database/local_database_scope.dart';
 import '../security/supabase_bootstrap.dart';
@@ -97,10 +102,55 @@ final authIdentitiesProvider = FutureProvider.autoDispose<List<UserIdentity>>((
   return service.getUserIdentities();
 });
 
-final featureFlagsProvider = FutureProvider<FeatureFlags>((ref) {
+/// Flags as served by `app_feature_flags` (no AI Lab override applied).
+final serverFeatureFlagsProvider = FutureProvider<FeatureFlags>((ref) async {
   final client = ref.watch(supabaseClientProvider);
   final user = ref.watch(authUserProvider).value;
   return RemoteConfigService(client).load(userId: user?.id);
+});
+
+/// The runtime AI flag override of this app instance (AI Lab, debug only).
+/// Replaceable in tests.
+final aiFlagOverridesProvider = Provider<AiFlagOverrides>(
+  (ref) => AiFlagOverrides.instance,
+);
+
+/// Mirrors `AiFlagOverrides.revision`: dependents are re-evaluated whenever the
+/// override changes.
+final aiFlagOverridesRevisionProvider = Provider<int>((ref) {
+  final overrides = ref.watch(aiFlagOverridesProvider);
+  void onChanged() => ref.invalidateSelf();
+  overrides.addListener(onChanged);
+  ref.onDispose(() => overrides.removeListener(onChanged));
+  return overrides.revision;
+});
+
+final featureFlagsProvider = FutureProvider<FeatureFlags>((ref) async {
+  final client = ref.watch(supabaseClientProvider);
+  final user = ref.watch(authUserProvider).value;
+  final overrides = ref.watch(aiFlagOverridesProvider);
+  ref.watch(aiFlagOverridesRevisionProvider);
+  // Debug builds may pin or toggle the AI flags (AI_FLAG_PROFILE / AI Lab);
+  // the product flags always come from the server.
+  final flags = overrides.apply(
+    await ref.watch(serverFeatureFlagsProvider.future),
+  );
+  // N3: tag telemetry with the active flag set (B0 = "none") and upload it
+  // only when `ai.telemetry.upload` is ON for this user.
+  final telemetry = AiTelemetry.instance;
+  await telemetry.load();
+  telemetry.configure(
+    flagSet: flags.aiFlagSet,
+    uploader:
+        client != null &&
+            user != null &&
+            flags.isAiEnabled(AiOptimizationFlag.telemetryUpload)
+        ? (batch) => client
+              .rpc('record_ai_client_events', params: {'p_events': batch})
+              .timeout(const Duration(seconds: 5))
+        : null,
+  );
+  return flags;
 });
 
 final invoiceRepositoryProvider = Provider<InvoiceRepository>((ref) {
@@ -288,6 +338,7 @@ final aiExtractionClientProvider = Provider<AiExtractionClient>((ref) {
     locale: ref.watch(appLocaleProvider).languageCode == 'en'
         ? 'en-US'
         : 'vi-VN',
+    use1600Profile: flags.isAiEnabled(AiOptimizationFlag.extractImage1600),
   );
 });
 
@@ -301,12 +352,24 @@ final aiExtractionJobClientProvider = Provider<AiExtractionJobClient>((ref) {
 });
 
 final importCoordinatorProvider = Provider<ImportCoordinator>((ref) {
+  final flags = ref.watch(featureFlagsProvider).value ?? FeatureFlags.defaults;
+  final metrics = ref.watch(chatMetricsRecorderProvider);
   return ImportCoordinator(
     repository: ref.watch(invoiceRepositoryProvider),
     xmlExtractor: XmlInvoiceExtractor(),
     pdfTextService: const PdfTextService(),
     aiExtractor: ref.watch(aiExtractionClientProvider),
     heuristicExtractor: HeuristicTextExtractor(),
+    classifyMerchantLocally: flags.isAiEnabled(
+      AiOptimizationFlag.classifyLocal,
+    ),
+    onLocalMerchantClassification: metrics.recordLocalClassification,
+    precheckDedup: flags.isAiEnabled(AiOptimizationFlag.extractPrecheckDedup),
+    validatorEnabled: flags.isAiEnabled(AiOptimizationFlag.extractValidator),
+    onDuplicateBlocked: (payloadBytes) {
+      AiTelemetry.instance.recordDuplicateBlocked(payloadBytes: payloadBytes);
+      if (kDebugMode) AiLabStore.instance.recordDuplicateBlocked();
+    },
   );
 });
 

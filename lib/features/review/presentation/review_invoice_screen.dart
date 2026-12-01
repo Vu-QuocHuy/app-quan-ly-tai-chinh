@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../app/theme/app_tokens.dart';
+import '../../../app/theme/finance_colors.dart';
 import '../../../core/utils/money_input_formatter.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/utils/money_formatter.dart';
@@ -228,14 +229,15 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                       const SizedBox(height: 12),
                       FinmiTextField(
                         controller: _sellerController,
-                        decoration: InputDecoration(
-                          labelText: _isManualSource
-                              ? 'Nơi chi *'
-                              : 'Tên người bán *',
-                          helperText: lowConfidence.contains('sellerName')
-                              ? 'Độ tin cậy thấp — vui lòng kiểm tra'
-                              : null,
-                          prefixIcon: const Icon(Icons.storefront_outlined),
+                        decoration: _withLowConfidenceWarning(
+                          context,
+                          InputDecoration(
+                            labelText: _isManualSource
+                                ? 'Nơi chi *'
+                                : 'Tên người bán *',
+                            prefixIcon: const Icon(Icons.storefront_outlined),
+                          ),
+                          lowConfidence: lowConfidence.contains('sellerName'),
                         ),
                         textInputAction: TextInputAction.next,
                         validator: (value) =>
@@ -246,7 +248,13 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                             : null,
                       ),
                       const SizedBox(height: 10),
-                      _buildDateField(),
+                      _buildDateField(
+                        lowConfidence:
+                            lowConfidence.contains(
+                              InvoiceValidator.dateFieldName,
+                            ) &&
+                            _issuedAt == widget.invoice.issuedAt,
+                      ),
                       const SizedBox(height: 20),
                       Text(
                         'Số tiền',
@@ -560,11 +568,19 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
   }
 
   Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final firstDate = DateTime(2000);
+    final lastDate = now.add(const Duration(days: 1));
+    // OCR can read a date outside the picker range; showDatePicker asserts
+    // on that. A too-late date opens at today, so "OK" cannot keep it future.
+    var initialDate = _issuedAt ?? now;
+    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+    if (initialDate.isAfter(lastDate)) initialDate = now;
     final result = await showDatePicker(
       context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
-      initialDate: _issuedAt ?? DateTime.now(),
+      firstDate: firstDate,
+      lastDate: lastDate,
+      initialDate: initialDate,
     );
     if (result != null) {
       setState(() => _issuedAt = result);
@@ -670,7 +686,8 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     }
   }
 
-  Widget _buildDateField() {
+  Widget _buildDateField({bool lowConfidence = false}) {
+    final warningColor = context.finance.budgetWarn.color;
     final isManualSource = _isManualSource;
     final date =
         _issuedAt ?? (isManualSource ? widget.invoice.createdAt : null);
@@ -682,16 +699,33 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                 : 'Chọn ngày lập hóa đơn'
           : '${isManualSource ? 'Ngày chi' : 'Ngày lập'} ${DateFormat('dd/MM/yyyy').format(date)}',
       child: ListTile(
+        key: const Key('invoice-date-field'),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          side: BorderSide(
+            color: lowConfidence
+                ? warningColor
+                : Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         leading: const Icon(Icons.calendar_today_outlined),
         title: Text(isManualSource ? 'Ngày chi' : 'Ngày lập hóa đơn'),
-        subtitle: Text(
-          date == null
-              ? 'Chưa xác định'
-              : DateFormat('dd/MM/yyyy').format(date),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              date == null
+                  ? 'Chưa xác định'
+                  : DateFormat('dd/MM/yyyy').format(date),
+            ),
+            if (lowConfidence)
+              Text(
+                _lowConfidenceText,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: warningColor),
+              ),
+          ],
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: _pickDate,
@@ -712,6 +746,9 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
       'taxMinor': tax.toString(),
       'discountMinor': discount.toString(),
       'totalMinor': total.toString(),
+      InvoiceValidator.dateFieldName: InvoiceValidator.dateEvidenceValue(
+        _issuedAt,
+      ),
     };
     return widget.invoice.evidence
         .map((item) {
@@ -1059,6 +1096,28 @@ class _InvoiceLineDraft {
   }
 }
 
+const _lowConfidenceText = 'Độ tin cậy thấp — vui lòng kiểm tra';
+
+/// Marks an OCR field the user should check with the warning color.
+InputDecoration _withLowConfidenceWarning(
+  BuildContext context,
+  InputDecoration decoration, {
+  required bool lowConfidence,
+}) {
+  if (!lowConfidence) return decoration;
+  final theme = Theme.of(context);
+  final color = context.finance.budgetWarn.color;
+  final border =
+      theme.inputDecorationTheme.enabledBorder ?? const OutlineInputBorder();
+  return decoration.copyWith(
+    helperText: _lowConfidenceText,
+    helperStyle: theme.textTheme.bodySmall?.copyWith(color: color),
+    enabledBorder: border.copyWith(
+      borderSide: BorderSide(color: color, width: 1.5),
+    ),
+  );
+}
+
 class _MoneyField extends StatelessWidget {
   const _MoneyField({
     required this.controller,
@@ -1079,12 +1138,10 @@ class _MoneyField extends StatelessWidget {
       inputFormatters: [const MoneyInputFormatter()],
       keyboardType: const TextInputType.numberWithOptions(decimal: false),
       textInputAction: TextInputAction.next,
-      decoration: InputDecoration(
-        labelText: label,
-        suffixText: '₫',
-        helperText: lowConfidence
-            ? 'Độ tin cậy thấp — vui lòng kiểm tra'
-            : null,
+      decoration: _withLowConfidenceWarning(
+        context,
+        InputDecoration(labelText: label, suffixText: '₫'),
+        lowConfidence: lowConfidence,
       ),
       validator: (value) {
         final parsed = MoneyFormatter.tryParse(value ?? '');

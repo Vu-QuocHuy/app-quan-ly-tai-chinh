@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/localization/app_strings.dart';
+import '../core/providers/app_providers.dart' show featureFlagsProvider;
+import '../features/ai_lab/data/ai_lab_bridge_host.dart';
+import '../features/ai_lab/presentation/ai_lab_overlay.dart';
 import '../shared/widgets/finmi_responsive_theme.dart';
 import '../shared/widgets/finmi_web_frame.dart';
 import 'router/app_router.dart';
@@ -22,8 +25,13 @@ class HoaDonInsightApp extends ConsumerWidget {
       key: ValueKey('finmi-app-${locale.languageCode}'),
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
-      builder: (context, child) =>
-          FinmiWebFrame(child: FinmiResponsiveTheme(child: child!)),
+      builder: (context, child) => AiLabBridgeHost(
+        child: AiLabOverlay(
+          clientFlagSet:
+              ref.watch(featureFlagsProvider).value?.aiFlagSet ?? 'none',
+          child: FinmiWebFrame(child: FinmiResponsiveTheme(child: child!)),
+        ),
+      ),
       theme: ref.watch(finmiAppearanceProvider).isDark
           ? AppTheme.light()
           : AppTheme.forAppearance(ref.watch(finmiAppearanceProvider)),
