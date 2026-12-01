@@ -23,7 +23,7 @@ void main() {
   });
 
   group('line classifier no longer matches short syllables', () {
-    const lines = LineCategoryClassifier();
+    const lines = LineCategoryClassifier(wholeWordRules: true);
     final categories = [
       for (final id in [
         'food',

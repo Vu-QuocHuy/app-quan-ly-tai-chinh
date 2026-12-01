@@ -65,41 +65,44 @@ void main() {
     expect(outcome.result.adapterName, 'fake-vlm-image');
   });
 
-  test('O4 ON: opens five saved images without calling the VLM again', () async {
-    final now = DateTime(2026, 9, 17);
-    final aiExtractor = _FakeAiExtractor();
-    final coordinator = _buildCoordinator(
-      repository,
-      aiExtractor: aiExtractor,
-      precheckDedup: true,
-    );
-    for (var index = 0; index < 5; index++) {
-      final bytes = Uint8List.fromList([1, 2, index]);
-      await repository.saveInvoice(
-        InvoiceEntity(
-          id: 'existing-$index',
-          sellerName: 'Siêu thị Demo',
-          currencyCode: 'VND',
-          subtotalMinor: 125000,
-          taxMinor: 0,
-          totalMinor: 125000,
-          sourceType: InvoiceSourceType.imageOcr,
-          sourceHash: SourceHasher.sha256Of(bytes),
-          status: InvoiceStatus.confirmed,
-          createdAt: now,
-          updatedAt: now,
-        ),
+  test(
+    'O4 ON: opens five saved images without calling the VLM again',
+    () async {
+      final now = DateTime(2026, 9, 17);
+      final aiExtractor = _FakeAiExtractor();
+      final coordinator = _buildCoordinator(
+        repository,
+        aiExtractor: aiExtractor,
+        precheckDedup: true,
       );
-      final outcome = await coordinator.importImage(
-        bytes: bytes,
-        fileName: 'receipt.jpg',
-        imagePath: '/tmp/receipt.jpg',
-      );
-      expect(outcome.exactDuplicate?.id, 'existing-$index');
-      expect(outcome.result.invoice.id, 'existing-$index');
-    }
-    expect(aiExtractor.imageExtractionCalls, 0);
-  });
+      for (var index = 0; index < 5; index++) {
+        final bytes = Uint8List.fromList([1, 2, index]);
+        await repository.saveInvoice(
+          InvoiceEntity(
+            id: 'existing-$index',
+            sellerName: 'Siêu thị Demo',
+            currencyCode: 'VND',
+            subtotalMinor: 125000,
+            taxMinor: 0,
+            totalMinor: 125000,
+            sourceType: InvoiceSourceType.imageOcr,
+            sourceHash: SourceHasher.sha256Of(bytes),
+            status: InvoiceStatus.confirmed,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        final outcome = await coordinator.importImage(
+          bytes: bytes,
+          fileName: 'receipt.jpg',
+          imagePath: '/tmp/receipt.jpg',
+        );
+        expect(outcome.exactDuplicate?.id, 'existing-$index');
+        expect(outcome.result.invoice.id, 'existing-$index');
+      }
+      expect(aiExtractor.imageExtractionCalls, 0);
+    },
+  );
 
   test('O4 OFF (B0): a saved image still reaches the VLM', () async {
     final now = DateTime(2026, 9, 17);
@@ -197,40 +200,46 @@ void main() {
     expect(_totalConfidence(outcome), 0.5);
   });
 
-  test('AI Lab tamper ON + validator ON: total is raised and confidence 0.50', () async {
-    AiLabStore.instance.tamperExtractTotal = true;
-    final coordinator = _buildCoordinator(
-      repository,
-      aiExtractor: _FakeAiExtractor(withEvidence: true),
-      validatorEnabled: true,
-    );
+  test(
+    'AI Lab tamper ON + validator ON: total is raised and confidence 0.50',
+    () async {
+      AiLabStore.instance.tamperExtractTotal = true;
+      final coordinator = _buildCoordinator(
+        repository,
+        aiExtractor: _FakeAiExtractor(withEvidence: true),
+        validatorEnabled: true,
+      );
 
-    final outcome = await coordinator.importImage(
-      bytes: Uint8List.fromList([9, 9, 3]),
-      fileName: 'receipt.jpg',
-      imagePath: '/tmp/receipt.jpg',
-    );
+      final outcome = await coordinator.importImage(
+        bytes: Uint8List.fromList([9, 9, 3]),
+        fileName: 'receipt.jpg',
+        imagePath: '/tmp/receipt.jpg',
+      );
 
-    expect(outcome.result.invoice.totalMinor, 137500);
-    expect(_totalConfidence(outcome), 0.5);
-  });
+      expect(outcome.result.invoice.totalMinor, 137500);
+      expect(_totalConfidence(outcome), 0.5);
+    },
+  );
 
-  test('AI Lab tamper ON + validator OFF (B0): confidence is unchanged', () async {
-    AiLabStore.instance.tamperExtractTotal = true;
-    final coordinator = _buildCoordinator(
-      repository,
-      aiExtractor: _FakeAiExtractor(withEvidence: true),
-    );
+  test(
+    'AI Lab tamper ON + validator OFF (B0): confidence is unchanged',
+    () async {
+      AiLabStore.instance.tamperExtractTotal = true;
+      final coordinator = _buildCoordinator(
+        repository,
+        aiExtractor: _FakeAiExtractor(withEvidence: true),
+      );
 
-    final outcome = await coordinator.importImage(
-      bytes: Uint8List.fromList([9, 9, 4]),
-      fileName: 'receipt.jpg',
-      imagePath: '/tmp/receipt.jpg',
-    );
+      final outcome = await coordinator.importImage(
+        bytes: Uint8List.fromList([9, 9, 4]),
+        fileName: 'receipt.jpg',
+        imagePath: '/tmp/receipt.jpg',
+      );
 
-    expect(outcome.result.invoice.totalMinor, 137500);
-    expect(_totalConfidence(outcome), 0.75);
-  });
+      expect(outcome.result.invoice.totalMinor, 137500);
+      expect(_totalConfidence(outcome), 0.75);
+    },
+  );
 
   test('AI Lab tamper OFF: the extracted total is untouched', () async {
     final coordinator = _buildCoordinator(
@@ -278,9 +287,13 @@ void main() {
     );
   });
 
-  test('passes the same pending import ID on each attempt', () async {
+  test('O4 ON: passes the same pending import ID on each attempt', () async {
     final aiExtractor = _FakeAiExtractor();
-    final coordinator = _buildCoordinator(repository, aiExtractor: aiExtractor);
+    final coordinator = _buildCoordinator(
+      repository,
+      aiExtractor: aiExtractor,
+      precheckDedup: true,
+    );
     for (var attempt = 0; attempt < 2; attempt++) {
       await coordinator.importImage(
         bytes: Uint8List.fromList([1, 2, 3]),
@@ -290,7 +303,25 @@ void main() {
       );
     }
 
-    expect(aiExtractor.imageRequestIds, ['pending-import-1', 'pending-import-1']);
+    expect(aiExtractor.imageRequestIds, [
+      'pending-import-1',
+      'pending-import-1',
+    ]);
+  });
+
+  test('O4 OFF (B0): leaves the request ID to the client, like main', () async {
+    final aiExtractor = _FakeAiExtractor();
+    final coordinator = _buildCoordinator(repository, aiExtractor: aiExtractor);
+    await coordinator.importImage(
+      bytes: Uint8List.fromList([1, 2, 3]),
+      fileName: 'receipt.jpg',
+      imagePath: '/tmp/receipt.jpg',
+      requestId: 'pending-import-1',
+    );
+
+    // A null ID makes AiExtractionClient create a new one per call, so the
+    // server never replays a stored result in B0.
+    expect(aiExtractor.imageRequestIds, [null]);
   });
 
   test(
@@ -375,6 +406,31 @@ void main() {
     expect(outcome.result.invoice.categoryId, 'shopping');
     expect(aiExtractor.classifyCalls, 1);
   });
+
+  // 'Quà tặng' contains 'qua', which main's substring rules file under food.
+  for (final (flagOn, expected) in [(false, 'food'), (true, null)]) {
+    test(
+      'line rules with classify.local ${flagOn ? 'ON' : 'OFF (B0)'}',
+      () async {
+        final coordinator = _buildCoordinator(
+          repository,
+          aiExtractor: _FakeAiExtractor(
+            extractedCategoryId: 'shopping',
+            lineDescriptions: const ['Quà tặng sinh nhật'],
+          ),
+          classifyMerchantLocally: flagOn,
+        );
+
+        final outcome = await coordinator.importImage(
+          bytes: Uint8List.fromList([4, 5, 8]),
+          fileName: 'receipt.jpg',
+          imagePath: '/tmp/receipt.jpg',
+        );
+
+        expect(outcome.result.invoice.lines.single.categoryId, expected);
+      },
+    );
+  }
 }
 
 ImportCoordinator _buildCoordinator(
@@ -400,7 +456,10 @@ ImportCoordinator _buildCoordinator(
   );
 }
 
-double _totalConfidence(ImportOutcome outcome) => outcome.result.invoice.evidence
+double _totalConfidence(ImportOutcome outcome) => outcome
+    .result
+    .invoice
+    .evidence
     .firstWhere((item) => item.fieldName == 'totalMinor')
     .confidence;
 
@@ -408,6 +467,7 @@ class _FakeAiExtractor extends AiExtractionClient {
   _FakeAiExtractor({
     this.extractedCategoryId = 'food',
     this.lineCategoryIds = const [],
+    this.lineDescriptions = const [],
     this.merchantCategoryId,
     this.sellerName = 'Siêu thị Demo',
     this.mismatchedTotal = false,
@@ -422,6 +482,9 @@ class _FakeAiExtractor extends AiExtractionClient {
   final String sellerName;
   int classifyCalls = 0;
   final List<String> lineCategoryIds;
+
+  /// Lines without a category, so the on-device line rules decide.
+  final List<String> lineDescriptions;
   final String? merchantCategoryId;
 
   int imageExtractionCalls = 0;
@@ -486,6 +549,12 @@ class _FakeAiExtractor extends AiExtractionClient {
               description: 'Mặt hàng $index',
               totalMinor: 1000,
               categoryId: lineCategoryIds[index],
+            ),
+          for (var index = 0; index < lineDescriptions.length; index++)
+            InvoiceLineEntity(
+              id: 'described-line-$index',
+              description: lineDescriptions[index],
+              totalMinor: 1000,
             ),
         ],
       ),

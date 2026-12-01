@@ -44,8 +44,7 @@ class ImportCoordinator {
     required AiExtractionClient aiExtractor,
     required HeuristicTextExtractor heuristicExtractor,
     DuplicateDetector duplicateDetector = const DuplicateDetector(),
-    LineCategoryClassifier lineCategoryClassifier =
-        const LineCategoryClassifier(),
+    LineCategoryClassifier? lineCategoryClassifier,
     MerchantCategoryClassifier merchantClassifier =
         const MerchantCategoryClassifier(),
     bool classifyMerchantLocally = false,
@@ -66,7 +65,9 @@ class ImportCoordinator {
        _aiExtractor = aiExtractor,
        _heuristicExtractor = heuristicExtractor,
        _duplicateDetector = duplicateDetector,
-       _lineCategoryClassifier = lineCategoryClassifier,
+       _lineCategoryClassifier =
+           lineCategoryClassifier ??
+           LineCategoryClassifier(wholeWordRules: classifyMerchantLocally),
        _uuid = uuid,
        _extractorRegistry = InvoiceExtractorRegistry([
          xmlExtractor,
@@ -155,7 +156,9 @@ class ImportCoordinator {
       sourceType: InvoiceSourceType.imageOcr,
       localPath: imagePath,
       abortSignal: abortSignal,
-      requestId: requestId,
+      // O4 also covers retries: a stable ID lets the server replay a stored
+      // result. Off (B0) every attempt gets a new ID, like `main`.
+      requestId: _precheckDedup ? requestId : null,
     );
     if (!_aiExtractor.isConfigured) {
       throw const NetworkException(

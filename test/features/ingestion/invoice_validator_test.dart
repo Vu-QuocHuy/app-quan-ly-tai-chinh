@@ -80,11 +80,11 @@ void main() {
     );
   });
 
-  test('warns when the invoice date is in the future', () {
+  test('O5 OFF (B0): validate adds no future-date warning, like main', () {
     final result = validator.validate(
       invoice().copyWith(issuedAt: DateTime.now().add(const Duration(days: 2))),
     );
-    expect(result.warnings, contains('Ngày lập hóa đơn nằm trong tương lai.'));
+    expect(result.warnings, isEmpty);
   });
 
   group('applyRuleConfidence', () {
@@ -133,6 +133,66 @@ void main() {
             .confidence,
         0.75,
       );
+    });
+
+    Iterable<FieldEvidenceEntity> dateEvidence(InvoiceEntity value) =>
+        value.evidence.where((item) => item.fieldName == 'invoiceDate');
+
+    test('adds no date evidence when the date is valid', () {
+      final result = validator.applyRuleConfidence(
+        invoice().copyWith(evidence: evidence),
+      );
+      expect(dateEvidence(result), isEmpty);
+    });
+
+    test('flags a future date and explains it', () {
+      final result = validator.applyRuleConfidence(
+        invoice().copyWith(
+          evidence: evidence,
+          issuedAt: DateTime.now().add(const Duration(days: 2)),
+        ),
+      );
+      final item = dateEvidence(result).single;
+      expect(item.confidence, InvoiceValidator.ruleFailedConfidence);
+      // Backup restore rejects blank values.
+      expect(item.normalizedValue.trim(), isNotEmpty);
+      expect(totalConfidence(result), 0.75);
+      expect(
+        validator.validate(result).warnings,
+        contains('Ngày lập hóa đơn nằm trong tương lai.'),
+      );
+    });
+
+    test('flags a missing date with a non-blank value', () {
+      final source = invoice();
+      final result = validator.applyRuleConfidence(
+        InvoiceEntity(
+          id: source.id,
+          sellerName: source.sellerName,
+          currencyCode: source.currencyCode,
+          subtotalMinor: source.subtotalMinor,
+          taxMinor: source.taxMinor,
+          totalMinor: source.totalMinor,
+          sourceType: InvoiceSourceType.imageOcr,
+          status: source.status,
+          createdAt: now,
+          updatedAt: now,
+          evidence: evidence,
+        ),
+      );
+      final item = dateEvidence(result).single;
+      expect(item.confidence, InvoiceValidator.ruleFailedConfidence);
+      expect(item.normalizedValue.trim(), isNotEmpty);
+    });
+
+    test('applying the rules twice does not duplicate date evidence', () {
+      final once = validator.applyRuleConfidence(
+        invoice().copyWith(
+          evidence: evidence,
+          issuedAt: DateTime.now().add(const Duration(days: 2)),
+        ),
+      );
+      expect(dateEvidence(validator.applyRuleConfidence(once)), hasLength(1));
     });
 
     test('downgrades total when line items do not sum to total', () {
