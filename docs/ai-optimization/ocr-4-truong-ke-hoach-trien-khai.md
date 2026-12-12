@@ -241,29 +241,31 @@ VLM: trong 22 ca nhãn sai, 15 ca có ít nhất một VLM trả đúng giá tr�
 - `flutter analyze`: **0 lỗi / 0 cảnh báo** (`No issues found!`).
 - Toàn bộ bộ test Flutter: **771/771 test đạt** (sau khi cập nhật các bài test AI Lab & cờ tối ưu từ 10 cờ xuống 6 cờ và bỏ luồng Cloud OCR cũ).
 
-### 10.4. So sánh đối chứng 4 phiên bản model (`FP32` vs `FP16` vs `INT8-Static` gốc vs `INT8-Static` fine-tuned, có tự xoay 90°/180°/270°)
+### 10.4. So sánh đối chứng 4 phiên bản model (`FP32` vs `FP16` vs `INT8-Static` gốc vs `INT8-Static` fine-tuned, có tự xoay 90°/180°/270°, luật `v17`)
 
-Tất cả 4 phiên bản đều ghép cùng `ppocrv6_tiny_det.onnx` (`1,70 MB`), bật `--auto-rotate` và chấm cùng luật 4 trường `v16` (`tool/eval_fields_test.dart`):
+Tất cả 4 phiên bản đều ghép cùng `ppocrv6_tiny_det.onnx` (`1,70 MB`), bật `--auto-rotate` và chấm cùng luật 4 trường `v17` (đã bổ sung lọc `biên lai`, `www.` và ưu tiên tiền tố `Cửa hàng:` trong `receipt_field_extractor.dart`):
 
 #### A. Tập kiểm khóa `MC-OCR locked_test` (213 ảnh, 3 nhân CPU cục bộ)
 
 | Phiên bản | Size rec | Tổng tiền | Ngày | Tên quán (lenient) | Địa chỉ | Bậc `high` (tự chốt) | `p50` (1 thread) |
 |---|---:|---:|---:|---:|---:|---|---:|
-| **`FP32`** (`viesvtr_fp32.onnx`) | 29,26 MB | **90,56%** (163/180) | **93,78%** | **89,55%** | **82,09%** | 98,21% (110/112) | 4.559 ms |
-| **`FP16`** (`viesvtr_fp16.onnx`) | 14,68 MB | **90,56%** (163/180) | **93,78%** | **89,55%** | **82,09%** | 98,21% (110/112) | 4.753 ms |
-| **`INT8-Static` gốc** *(Chốt)* | **7,63 MB** | **90,56%** (163/180) | **93,78%** | 88,56% | 81,09% | **98,23%** (111/113) | **3.557 ms** |
-| `INT8-Static` fine-tuned | 7,63 MB | 90,56% (163/180) | 89,64% | 88,56% | 78,61% | 98,15% (106/108) | 3.726 ms |
+| **`FP32`** (`viesvtr_fp32.onnx`) | 29,26 MB | **90,56%** (163/180) | **93,78%** | **90,05%** | **82,09%** | 98,21% (110/112) | 4.559 ms |
+| **`FP16`** (`viesvtr_fp16.onnx`) | 14,68 MB | **90,56%** (163/180) | **93,78%** | **90,05%** | **82,09%** | 98,21% (110/112) | 4.753 ms |
+| **`INT8-Static` gốc** *(Chốt)* | **7,63 MB** | **90,56%** (163/180) | **93,78%** | **89,05%** | 81,09% | **98,23%** (111/113) | **3.557 ms** |
+| `INT8-Static` fine-tuned | 7,63 MB | 90,56% (163/180) | 89,64% | 89,55% | 78,61% | 98,15% (106/108) | 3.726 ms |
 
 #### B. Tập độc lập `UIT-MLReceipts` (250 ảnh & tập lọc **UIT-POS Chains 191 ảnh**, có tự xoay 90°/180°/270°)
 
 | Tập / Phiên bản | Size rec | Tổng tiền | Ngày | Tên quán (lenient) | Địa chỉ | Bậc `high` | `p50` (Kaggle CPU) |
 |---|---:|---:|---:|---:|---:|---|---:|
-| **UIT-POS (191 ảnh) — `FP32`** | 29,26 MB | **90,58%** (173/191) | **92,59%** | **59,69%** | 27,03% | **97,87%** (46/47) | 6.190 ms |
-| **UIT-POS (191 ảnh) — `FP16`** | 14,68 MB | **90,58%** (173/191) | **92,59%** | **59,69%** | 27,03% | **97,87%** (46/47) | 6.604 ms |
-| **UIT-POS (191 ảnh) — `INT8-Static` gốc** *(Chốt)* | **7,63 MB** | **89,01%** (170/191) | **91,01%** | 58,64% | 27,03% | 95,83% (46/48) | **5.021 ms** |
-| UIT-POS (191 ảnh) — `INT8-Static` fine-tuned | 7,63 MB | 87,96% (168/191) | 87,30% | 59,16% | 26,35% | 97,83% (45/46) | 5.062 ms |
-| *UIT ALL (250 ảnh) — `FP32` / `FP16`* | 29,26 / 14,68 MB | *88,76% (221/249)* | *89,84%* | *61,63%* | *29,59%* | *98,25% (56/57)* | *5.861 / 6.169 ms* |
-| *UIT ALL (250 ảnh) — `INT8-Static` gốc* | *7,63 MB* | *87,55% (218/249)* | *88,21%* | *60,82%* | *30,10%* | *95,08% (58/61)* | *4.585 ms* |
+| **UIT-POS (191 ảnh) — `FP32`** | 29,26 MB | **90,58%** (173/191) | **92,59%** | **73,82%** | 27,03% | **97,87%** (46/47) | 6.190 ms |
+| **UIT-POS (191 ảnh) — `FP16`** | 14,68 MB | **90,58%** (173/191) | **92,59%** | **73,82%** | 27,03% | **97,87%** (46/47) | 6.604 ms |
+| **UIT-POS (191 ảnh) — `INT8-Static` gốc** *(Chốt)* | **7,63 MB** | **89,01%** (170/191) | **91,01%** | **72,77%** | 27,03% | 95,83% (46/48) | **5.021 ms** |
+| UIT-POS (191 ảnh) — `INT8-Static` fine-tuned | 7,63 MB | 87,96% (168/191) | 87,30% | 72,25% | 26,35% | 97,83% (45/46) | 5.062 ms |
+| *UIT ALL (250 ảnh) — `FP32` / `FP16`* | 29,26 / 14,68 MB | *88,76% (221/249)* | *89,84%* | *72,24%* | *29,59%* | *98,25% (56/57)* | *5.861 / 6.169 ms* |
+| *UIT ALL (250 ảnh) — `INT8-Static` gốc* | *7,63 MB* | *87,55% (218/249)* | *88,21%* | *71,84%* | *30,10%* | *95,08% (58/61)* | *4.585 ms* |
+
+*(Ghi chú trên UIT-POS: 43/52 ca còn lệch tên quán đều thuộc duy nhất 1 mẫu hóa đơn "Trung Tâm Sách Ninh Diêm", nơi dòng 1 in tên công ty mẹ "Công Ty Cổ Phần Phát Hành Sách Khánh Hòa" — OCR đọc đúng cả 2 dòng, chỉ khác quy ước chọn dòng công ty mẹ hay chi nhánh.)*
 
 #### Kết luận chốt model triển khai trên Android
 - **Chốt dùng `viesvtr_int8_static.onnx` bản gốc (`artifacts/viesvtr_quantized/viesvtr_int8_static.onnx`, 7,63 MB — tổng cặp `det + rec` = `9,32 MB`)** và đã cập nhật vào `android/app/src/main/assets/ocr/viesvtr_int8_static.onnx`.

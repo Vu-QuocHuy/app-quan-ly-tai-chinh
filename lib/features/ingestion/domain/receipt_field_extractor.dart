@@ -749,7 +749,11 @@ class ReceiptFieldExtractor {
   ];
 
   static final RegExp _sellerSkip = RegExp(
-    r'^(hoa\s*don|phieu|receipt|invoice|mst|ma\s*so\s*thue|dt|sdt|tel|hotline|dc|d/c|dia\s*chi|ngay|gio|so\s*hd|so\s*phieu|quay|thu\s*ngan|nhan\s*vien|ban\s*hang|khach\s*hang|stt|ten\s*hang|mat\s*hang|t\.?\s*tien|d\.?\s*gia|don\s*gia|thanh\s*tien|sl\b|so\s*luong)\b',
+    r'^(hoa\s*don|phieu|bien\s*lai|receipt|invoice|www\b|https?|mst|ma\s*so\s*thue|dt|sdt|tel|hotline|dc|d/c|dia\s*chi|ngay|gio|so\s*hd|so\s*phieu|quay|thu\s*ngan|nhan\s*vien|ban\s*hang|khach\s*hang|stt|ten\s*hang|mat\s*hang|t\.?\s*tien|d\.?\s*gia|don\s*gia|thanh\s*tien|sl\b|so\s*luong)\b',
+  );
+
+  static final RegExp _explicitStorePrefix = RegExp(
+    r'^(cua\s*hang|chi\s*nhanh|sieu\s*thi|ten\s*dai\s*ly)\s*[:\-]',
   );
 
   _SellerHit? _extractSeller(List<LocalOcrBoxLine> lines, int imageHeight) {
@@ -759,6 +763,7 @@ class ReceiptFieldExtractor {
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
       if (line.yc > maxY) continue;
+      final rawFolded = VietnameseText.fold(line.text);
       final cleaned = _cleanSeller(line.text);
       final folded = VietnameseText.fold(cleaned);
       final compact = VietnameseText.compact(cleaned);
@@ -767,16 +772,17 @@ class ReceiptFieldExtractor {
       if (letters < 4 || cleaned.length > 60) continue;
       if (!RegExp(r'[a-z]{3}').hasMatch(folded)) continue;
       if (digits > cleaned.length * 0.35) continue;
-      if (_sellerSkip.hasMatch(folded)) continue;
+      if (_sellerSkip.hasMatch(folded) || _sellerSkip.hasMatch(rawFolded)) continue;
       final chain = _chainHit(compact);
       if (!chain && _looksLikeAddress(folded)) continue;
       if (!chain && _kindOf(compact) != null) continue;
       var score = 0.0;
       if (chain) score += 8;
+      if (_explicitStorePrefix.hasMatch(rawFolded)) score += 3;
       if (line.confidence >= 0.85) score += 1.5;
       final upper = RegExp(r'[A-ZÀ-Ỵ]').allMatches(cleaned).length;
       if (upper / math.max(letters, 1) > 0.6) score += 1.5;
-      if (RegExp(r'(cua hang|sieu thi|nha hang|quan|cafe|coffee|tiem|shop|mart|store)').hasMatch(folded)) score += 2;
+      if (RegExp(r'(cua hang|sieu thi|nha hang|quan|cafe|coffee|tiem|shop|mart|store|milktea|pastry|tea|bakery)').hasMatch(folded)) score += 2;
       score -= i * 0.15;
       if (best == null || score > best.score) {
         best = _SellerHit(cleaned, line, score, (0.45 + score / 12).clamp(0.4, 0.97).toDouble());
