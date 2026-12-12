@@ -5,11 +5,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val ocrExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var localOcrEngine: LocalReceiptOcrEngine? = null
+
     private val bankPackages = mapOf(
         "mb" to "com.mbmobile",
         "icb" to "com.vietinbank.ipay",
@@ -22,6 +29,50 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/local_ocr")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "recognizeReceipt") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val bytes = call.argument<ByteArray>("bytes")
+                if (bytes == null || bytes.isEmpty()) {
+                    result.error("invalid_args", "Missing receipt image bytes", null)
+                    return@setMethodCallHandler
+                }
+                val engine = localOcrEngine ?: LocalReceiptOcrEngine(applicationContext).also {
+                    localOcrEngine = it
+                }
+                ocrExecutor.execute {
+                    try {
+                        val ocr = engine.recognizeReceipt(bytes)
+                        val payload = mapOf(
+                            "imageWidth" to ocr.imageWidth,
+                            "imageHeight" to ocr.imageHeight,
+                            "detMs" to ocr.detMs,
+                            "recMs" to ocr.recMs,
+                            "totalMs" to (ocr.detMs + ocr.recMs),
+                            "modelName" to ocr.modelName,
+                            "lines" to ocr.lines.map { line ->
+                                mapOf(
+                                    "text" to line.text,
+                                    "confidence" to line.confidence,
+                                    "x1" to line.x1,
+                                    "y1" to line.y1,
+                                    "x2" to line.x2,
+                                    "y2" to line.y2,
+                                )
+                            },
+                        )
+                        mainHandler.post { result.success(payload) }
+                    } catch (e: Throwable) {
+                        mainHandler.post {
+                            result.error("local_ocr_failed", e.message ?: "Local OCR error", null)
+                        }
+                    }
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/bank_apps")
             .setMethodCallHandler { call, result ->
                 if (call.method == "openBankApp") {
@@ -112,5 +163,12 @@ class MainActivity : FlutterActivity() {
                 }.keys.toList()
                 result.success(installed)
             }
+    }
+
+    override fun onDestroy() {
+        localOcrEngine?.close()
+        localOcrEngine = null
+        ocrExecutor.shutdown()
+        super.onDestroy()
     }
 }
