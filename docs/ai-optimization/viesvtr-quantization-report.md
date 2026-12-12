@@ -1,6 +1,6 @@
 # Báo cáo thực nghiệm: Tối ưu & Lượng tử hóa OCR tiếng Việt On-Device (`VieSVTR` vs `PP-OCRv6_small`)
 
-> **Ghi chú 11/12/2026:** bản `viesvtr_int8_static.onnx` trong bảng dưới là bản gốc (`artifacts/viesvtr_quantized/`). File đang đóng gói trong app (`android/app/src/main/assets/ocr/viesvtr_int8_static.onnx`, cùng tên) là bản đã fine-tune (`artifacts/viesvtr_finetuned/viesvtr_ft_int8_static.onnx`, trùng MD5); trên MC-OCR test CER của bản fine-tune là 5,03% so với 4,77% của bản gốc. Giữ bản nào: chờ quyết định. Xem `ocr-distillation-and-hybrid-report.md` mục 3 và `ocr-4-truong-ke-hoach-trien-khai.md`.
+> **Chốt model 12/12/2026:** Đã chạy đối chứng End-to-End 4 trường (`FP32` vs `FP16` vs `INT8-Static` gốc vs `INT8-Static` fine-tuned, có bật tự xoay 90°/180°/270°) trên cả `MC-OCR locked_test` (213 ảnh) và `UIT-POS` (191 ảnh). **Chốt triển khai bản `viesvtr_int8_static.onnx` gốc (`artifacts/viesvtr_quantized/`, 7,63 MB)** vào `android/app/src/main/assets/ocr/viesvtr_int8_static.onnx` vì ngang bằng `FP32`/`FP16` trên `locked_test` (90,56% tổng tiền, 93,78% ngày, 98,23% bậc `high`), nhanh hơn ~22% và vượt bản fine-tune +3,7–4,1% ở trường Ngày. Chi tiết bảng so sánh ở mục 10.4 của `ocr-4-truong-ke-hoach-trien-khai.md`.
 
 
 Tài liệu tổng hợp toàn bộ các phiên bản model OCR đã xuất và bảng đo đối chứng (ngày `2026-12-03`) để nhóm lựa chọn bản triển khai trên Android và đưa vào báo cáo.
