@@ -117,7 +117,7 @@ void main() {
     expect(flags.isAiEnabled(AiOptimizationFlag.routerFailover), isTrue);
     expect(flags.isAiEnabled(AiOptimizationFlag.chatLocalRouter), isTrue);
     expect(flags.isAiEnabled(AiOptimizationFlag.chatPromptV2), isFalse);
-    expect(flags.isAiEnabled(AiOptimizationFlag.extractValidator), isFalse);
+    expect(flags.isAiEnabled(AiOptimizationFlag.classifyLocal), isFalse);
     expect(flags.aiFlagSet, 'ai.chat.local_router,ai.router.failover');
     expect(flags.onlineAi, isTrue, reason: 'legacy flags keep defaults');
   });

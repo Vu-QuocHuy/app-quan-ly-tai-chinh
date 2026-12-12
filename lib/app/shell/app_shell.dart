@@ -261,9 +261,7 @@ class _AppShellState extends ConsumerState<AppShell>
       ref.listen<XFile?>(aiLabImportRequestProvider, (_, image) {
         if (image == null) return;
         ref.read(aiLabImportRequestProvider.notifier).state = null;
-        unawaited(
-          _importImageFile(image, abortSignal: Completer<void>().future),
-        );
+        unawaited(_importImageFile(image));
       });
     }
     final signedInUser = ref.watch(authUserProvider).valueOrNull;
@@ -686,7 +684,7 @@ class _AppShellState extends ConsumerState<AppShell>
             receipt ? '/qr-payment?tab=receipt' : '/qr-payment',
             extra: (XFile image, Future<void> abortSignal) {
               unawaited(abortSignal.then((_) => _importQueue.cancel()));
-              return _importImageFile(image, abortSignal: abortSignal);
+              return _importImageFile(image);
             },
           );
         }
@@ -779,10 +777,7 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
-  Future<void> _importImageFile(
-    XFile image, {
-    required Future<void> abortSignal,
-  }) async {
+  Future<void> _importImageFile(XFile image) async {
     final imageLength = await image.length();
     if (imageLength <= 0 || imageLength > AppConstants.maxImportBytes) {
       _showMessage('Ảnh phải có kích thước từ 1 đến 15 MB.');
@@ -801,7 +796,6 @@ class _AppShellState extends ConsumerState<AppShell>
           bytes: bytes,
           fileName: image.name,
           imagePath: image.name,
-          abortSignal: abortSignal,
         ),
       );
       return;
@@ -814,17 +808,13 @@ class _AppShellState extends ConsumerState<AppShell>
     await ref.read(importJobStoreProvider).ensureQueued(pending);
     await _runImportBatch(
       fileNames: [pending.fileName],
-      operation: (_) =>
-          _processPendingImport(pending, abortSignal: abortSignal),
+      operation: (_) => _processPendingImport(pending),
       onCompleted: (_) => _completePendingImport(pending),
       onDeferred: (_) => _deferPendingImport(pending),
     );
   }
 
-  Future<ImportOutcome> _processPendingImport(
-    PendingImport item, {
-    Future<void>? abortSignal,
-  }) async {
+  Future<ImportOutcome> _processPendingImport(PendingImport item) async {
     final jobs = ref.read(importJobStoreProvider);
     if (!await jobs.markRunning(item.id)) {
       throw StateError('Tác vụ chưa đến thời điểm thử lại.');
@@ -837,8 +827,6 @@ class _AppShellState extends ConsumerState<AppShell>
               bytes: bytes,
               fileName: item.fileName,
               imagePath: await _pendingImportStore.filePath(item),
-              abortSignal: abortSignal,
-              requestId: item.id,
             )
           : await coordinator.importFile(
               bytes: bytes,

@@ -1,7 +1,6 @@
 import '../localization/app_strings.dart';
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -21,9 +20,9 @@ import '../../features/sharing/data/shared_bill_service.dart';
 import '../../features/sharing/domain/shared_bill_models.dart';
 import '../../features/ingestion/application/import_coordinator.dart';
 import '../../features/ingestion/data/ai_extraction_client.dart';
-import '../../features/ingestion/data/ai_extraction_job_client.dart';
 import '../../features/ingestion/data/drift_import_job_store.dart';
 import '../../features/ingestion/data/heuristic_text_extractor.dart';
+import '../../features/ingestion/data/local_onnx_ocr_service.dart';
 import '../../features/ingestion/data/pdf_text_service.dart';
 import '../../features/ingestion/data/pending_import_store.dart';
 import '../../features/ingestion/data/xml_invoice_extractor.dart';
@@ -48,7 +47,6 @@ import '../../features/sync/domain/sync_gateway.dart';
 import '../../features/sync/domain/sync_models.dart';
 import '../config/ai_flag_overrides.dart';
 import '../config/feature_flags.dart';
-import '../monitoring/ai_lab_store.dart';
 import '../monitoring/ai_telemetry.dart';
 import '../database/app_database.dart';
 import '../database/local_database_scope.dart';
@@ -338,17 +336,11 @@ final aiExtractionClientProvider = Provider<AiExtractionClient>((ref) {
     locale: ref.watch(appLocaleProvider).languageCode == 'en'
         ? 'en-US'
         : 'vi-VN',
-    use1600Profile: flags.isAiEnabled(AiOptimizationFlag.extractImage1600),
   );
 });
 
-final aiExtractionJobClientProvider = Provider<AiExtractionJobClient>((ref) {
-  ref.watch(authUserProvider);
-  final flags = ref.watch(featureFlagsProvider).value ?? FeatureFlags.defaults;
-  return AiExtractionJobClient(
-    supabaseClient: ref.watch(supabaseClientProvider),
-    enabled: flags.onlineAi,
-  );
+final localOnnxOcrServiceProvider = Provider<LocalOnnxOcrService>((ref) {
+  return const LocalOnnxOcrService();
 });
 
 final importCoordinatorProvider = Provider<ImportCoordinator>((ref) {
@@ -360,16 +352,11 @@ final importCoordinatorProvider = Provider<ImportCoordinator>((ref) {
     pdfTextService: const PdfTextService(),
     aiExtractor: ref.watch(aiExtractionClientProvider),
     heuristicExtractor: HeuristicTextExtractor(),
+    localOcrService: ref.watch(localOnnxOcrServiceProvider),
     classifyMerchantLocally: flags.isAiEnabled(
       AiOptimizationFlag.classifyLocal,
     ),
     onLocalMerchantClassification: metrics.recordLocalClassification,
-    precheckDedup: flags.isAiEnabled(AiOptimizationFlag.extractPrecheckDedup),
-    validatorEnabled: flags.isAiEnabled(AiOptimizationFlag.extractValidator),
-    onDuplicateBlocked: (payloadBytes) {
-      AiTelemetry.instance.recordDuplicateBlocked(payloadBytes: payloadBytes);
-      if (kDebugMode) AiLabStore.instance.recordDuplicateBlocked();
-    },
   );
 });
 

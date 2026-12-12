@@ -488,6 +488,7 @@ abstract final class InvoiceExportFormatter {
       [
         'id',
         'seller_name',
+        'seller_address',
         'invoice_symbol',
         'issued_at',
         'currency',
@@ -506,6 +507,7 @@ abstract final class InvoiceExportFormatter {
         (invoice) => [
           invoice.id,
           invoice.sellerName,
+          invoice.sellerAddress ?? '',
           invoice.invoiceSymbol ?? '',
           invoice.issuedAt?.toIso8601String() ?? '',
           invoice.currencyCode,
@@ -542,6 +544,7 @@ abstract final class InvoiceExportFormatter {
       'id': invoice.id,
       'sellerName': invoice.sellerName,
       'invoiceSymbol': invoice.invoiceSymbol,
+      'sellerAddress': invoice.sellerAddress,
       'issuedAt': invoice.issuedAt?.toIso8601String(),
       'currencyCode': invoice.currencyCode,
       'subtotalMinor': invoice.subtotalMinor,

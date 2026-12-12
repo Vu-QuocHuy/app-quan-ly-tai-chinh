@@ -88,10 +88,10 @@ Deno.test("evaluateAiFlags honours enabled, rollout and overrides", async () => 
   const flags = await evaluateAiFlags([
     {key: "ai.router.failover", enabled: true, rollout_percentage: 100},
     {key: "ai.chat.prompt_v2", enabled: true, rollout_percentage: 0},
-    {key: "ai.extract.thinking_low", enabled: false, rollout_percentage: 100},
+    {key: "ai.classify.local", enabled: false, rollout_percentage: 100},
     {key: "online_ai", enabled: true, rollout_percentage: 100},
-  ], "00000000-0000-4000-8000-000000000001", new Map([["ai.extract.validator", true]]));
-  assertEquals(flagSetLabel(flags), "ai.extract.validator,ai.router.failover");
+  ], "00000000-0000-4000-8000-000000000001", new Map([["ai.telemetry.upload", true]]));
+  assertEquals(flagSetLabel(flags), "ai.router.failover,ai.telemetry.upload");
   assertEquals(flagSetLabel(await evaluateAiFlags([], null)), "none");
 });
 

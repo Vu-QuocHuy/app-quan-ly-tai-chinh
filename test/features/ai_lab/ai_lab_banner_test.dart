@@ -49,7 +49,7 @@ void main() {
       _host(_overrides('only:ai.chat.local_router,ai.chat.merge_calls')),
     );
     expect(find.text('TÙY CHỈNH'), findsOneWidget);
-    expect(find.text('2/10 bật'), findsOneWidget);
+    expect(find.text('2/6 bật'), findsOneWidget);
     expect(_bg(tester), AiLabBannerColors.custom);
   });
 
@@ -67,12 +67,12 @@ void main() {
     overrides.setFlag(AiOptimizationFlag.chatMergeCalls, true);
     await tester.pump();
     expect(find.text('TÙY CHỈNH'), findsOneWidget);
-    expect(find.text('1/10 bật'), findsOneWidget);
+    expect(find.text('1/6 bật'), findsOneWidget);
 
     overrides.setAll(true);
     await tester.pump();
     expect(find.text('B1 – TỐI ƯU'), findsOneWidget);
-    expect(find.text('1/10 bật'), findsNothing);
+    expect(find.text('1/6 bật'), findsNothing);
 
     overrides.setAll(false);
     await tester.pump();

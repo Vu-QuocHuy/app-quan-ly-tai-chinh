@@ -26,7 +26,7 @@ void main() {
       expect(_make(profile: 'b0').enabled, isEmpty);
       final b1 = _make(profile: 'b1');
       expect(b1.kind, AiFlagProfileKind.b1);
-      expect(b1.enabledCount, 10);
+      expect(b1.enabledCount, 6);
       final custom = _make(profile: 'only:ai.chat.local_router');
       expect(custom.kind, AiFlagProfileKind.custom);
       expect(custom.enabled, {AiOptimizationFlag.chatLocalRouter});
@@ -51,7 +51,7 @@ void main() {
         o.setFlag(flag, true);
       }
       expect(o.kind, AiFlagProfileKind.b1);
-      expect(o.enabledCount, 10);
+      expect(o.enabledCount, 6);
     });
 
     test('tắt một cờ khi từ server -> b0 (không phải server)', () {
@@ -87,7 +87,7 @@ void main() {
       final o = _make();
       o.setAll(true);
       expect(o.kind, AiFlagProfileKind.b1);
-      expect(o.headerValue!.split(','), hasLength(10));
+      expect(o.headerValue!.split(','), hasLength(6));
       expect(o.headerValue, isNot(contains('=0')));
       o.setAll(false);
       expect(o.kind, AiFlagProfileKind.b0);
@@ -121,8 +121,8 @@ void main() {
 
     test('từ server: nền "tắt hết"', () {
       final o = _make();
-      o.applyMap({'ai.extract.validator': true});
-      expect(o.enabled, {AiOptimizationFlag.extractValidator});
+      o.applyMap({'ai.router.failover': true});
+      expect(o.enabled, {AiOptimizationFlag.routerFailover});
     });
 
     test('không có khóa hợp lệ nào -> không đổi gì (vẫn server)', () {
@@ -135,13 +135,13 @@ void main() {
   });
 
   group('headerValue', () {
-    test('đủ 10 khóa theo thứ tự enum, key=1|0', () {
+    test('đủ 6 khóa theo thứ tự enum, key=1|0', () {
       final o = _make();
-      o.setFlag(AiOptimizationFlag.extractImage1600, true);
+      o.setFlag(AiOptimizationFlag.chatMergeCalls, true);
       final parts = o.headerValue!.split(',');
-      expect(parts, hasLength(10));
-      expect(parts.first, 'ai.extract.thinking_low=0');
-      expect(parts[1], 'ai.extract.image_1600=1');
+      expect(parts, hasLength(AiOptimizationFlag.values.length));
+      expect(parts.first, 'ai.chat.local_router=0');
+      expect(parts[1], 'ai.chat.merge_calls=1');
       expect(parts.where((p) => p.endsWith('=1')), hasLength(1));
     });
   });
@@ -166,7 +166,7 @@ void main() {
       final o = _make(profile: 'b1', allow: false);
       o.setAll(false);
       expect(o.kind, AiFlagProfileKind.b1);
-      expect(o.enabledCount, 10);
+      expect(o.enabledCount, 6);
     });
 
     test('mặc định canChange = false khi test (không có AI_LAB)', () {

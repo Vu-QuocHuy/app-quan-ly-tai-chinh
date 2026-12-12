@@ -28,6 +28,12 @@ abstract final class InvoiceSyncCodec {
         'invoice.invoiceSymbol',
         128,
       ),
+      // Thiếu key (payload của client/cloud cũ) => null.
+      sellerAddress: _optionalString(
+        payload['sellerAddress'],
+        'invoice.sellerAddress',
+        1000,
+      ),
       issuedAt: _optionalDate(payload['issuedAt'], 'invoice.issuedAt'),
       currencyCode: _requiredCurrency(payload['currencyCode']),
       subtotalMinor: _nonNegativeInteger(

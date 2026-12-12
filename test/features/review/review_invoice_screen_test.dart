@@ -301,7 +301,9 @@ void main() {
     );
     await tester.tap(find.text('Mở hóa đơn'));
     await tester.pumpAndSettle();
-    expect(find.text('Khác'), findsNWidgets(2));
+    // Một ô danh mục cho cả hóa đơn; không còn ô danh mục từng dòng.
+    expect(find.text('Khác'), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
 
     final discountField = find.widgetWithText(TextFormField, 'Giảm giá');
     await tester.ensureVisible(discountField);
@@ -665,10 +667,197 @@ void main() {
       greaterThan(900),
     );
   });
+
+  InvoiceEntity ocrInvoice({
+    String? address,
+    List<InvoiceLineEntity> lines = const [],
+    String? categoryId,
+  }) {
+    final now = DateTime(2026, 8, 20);
+    return InvoiceEntity(
+      id: 'ocr-4-fields',
+      sellerName: 'Cửa hàng An An',
+      sellerAddress: address,
+      issuedAt: now,
+      currencyCode: 'VND',
+      subtotalMinor: 100000,
+      taxMinor: 0,
+      totalMinor: 100000,
+      sourceType: InvoiceSourceType.imageOcr,
+      status: InvoiceStatus.needsReview,
+      categoryId: categoryId,
+      createdAt: now,
+      updatedAt: now,
+      lines: lines,
+    );
+  }
+
+  Widget app(InvoiceEntity invoice, _RecordingInvoiceRepository repository) =>
+      ProviderScope(
+        overrides: [
+          invoiceRepositoryProvider.overrideWithValue(repository),
+          categoriesProvider.overrideWith(
+            (ref) => Stream.value(const [
+              CategoryEntity(
+                id: 'food',
+                name: 'Ăn uống',
+                iconName: 'restaurant',
+                colorValue: 0xFF4C7A5A,
+              ),
+              CategoryEntity(
+                id: 'other',
+                name: 'Khác',
+                iconName: 'category',
+                colorValue: 0xFF64748B,
+              ),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('vi'),
+          supportedLocales: const [Locale('vi'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: ReviewInvoiceScreen(invoice: invoice),
+        ),
+      );
+
+  testWidgets('shows, edits and saves the seller address', (tester) async {
+    final repository = _RecordingInvoiceRepository();
+    await tester.pumpWidget(
+      app(ocrInvoice(address: '12 Lê Lợi, Quận 1'), repository),
+    );
+    await tester.pumpAndSettle();
+
+    final field = find.byKey(const Key('seller-address-field'));
+    expect(field, findsOneWidget);
+    expect(find.text('12 Lê Lợi, Quận 1'), findsOneWidget);
+
+    await tester.enterText(field, '34 Nguyễn Huệ, Quận 1');
+    await tester.ensureVisible(find.byKey(const Key('confirm-invoice-button')));
+    await tester.tap(find.byKey(const Key('confirm-invoice-button')));
+    await tester.pumpAndSettle();
+    expect(repository.savedInvoice?.sellerAddress, '34 Nguyễn Huệ, Quận 1');
+  });
+
+  testWidgets('clearing the address saves null', (tester) async {
+    final repository = _RecordingInvoiceRepository();
+    await tester.pumpWidget(
+      app(ocrInvoice(address: '12 Lê Lợi, Quận 1'), repository),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('seller-address-field')), '  ');
+    await tester.tap(find.byKey(const Key('confirm-invoice-button')));
+    await tester.pumpAndSettle();
+    expect(repository.savedInvoice?.sellerAddress, isNull);
+  });
+
+  testWidgets('a scanned invoice without lines has no line-items block', (
+    tester,
+  ) async {
+    final repository = _RecordingInvoiceRepository();
+    await tester.pumpWidget(app(ocrInvoice(), repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hàng hóa, dịch vụ'), findsNothing);
+    expect(find.text('Thêm dòng hàng hóa'), findsNothing);
+    // Chỉ còn một ô danh mục: của cả hóa đơn.
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+  });
+
+  testWidgets(
+    'existing lines stay visible without a per-line category picker or overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repository = _RecordingInvoiceRepository();
+      await tester.pumpWidget(
+        app(
+          ocrInvoice(
+            categoryId: 'food',
+            lines: const [
+              InvoiceLineEntity(
+                id: 'legacy-line',
+                description: 'Cà phê sữa đá',
+                totalMinor: 100000,
+                categoryId: 'food',
+              ),
+            ],
+          ),
+          repository,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Hàng hóa, dịch vụ'));
+
+      expect(find.text('Hàng hóa, dịch vụ'), findsOneWidget);
+      expect(find.text('Cà phê sữa đá'), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('confirm-invoice-button')),
+      );
+      await tester.tap(find.byKey(const Key('confirm-invoice-button')));
+      await tester.pumpAndSettle();
+      final saved = repository.savedInvoice!;
+      expect(saved.lines.single.id, 'legacy-line');
+      expect(saved.lines.single.categoryId, 'food');
+      expect(saved.categoryId, 'food');
+    },
+  );
+
+  testWidgets(
+    'suggests, but does not auto-select, the last category for a seller',
+    (tester) async {
+      final repository = _RecordingInvoiceRepository()
+        ..merchantCategories['Quán Mới'] = 'food';
+      await tester.pumpWidget(app(ocrInvoice(), repository));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('category-suggestion-chip')), findsNothing);
+
+      final seller = find.widgetWithText(TextFormField, 'Tên người bán *');
+      await tester.enterText(seller, 'Quán Mới');
+      // Rời ô tên bằng cách chuyển focus sang ô địa chỉ.
+      await tester.tap(find.byKey(const Key('seller-address-field')));
+      await tester.pumpAndSettle();
+
+      final chip = find.byKey(const Key('category-suggestion-chip'));
+      expect(chip, findsOneWidget);
+      expect(find.text('Lần trước: Ăn uống'), findsOneWidget);
+      // Chưa tự chọn: danh mục hiện tại vẫn là Khác.
+      expect(find.text('Khác'), findsOneWidget);
+
+      await tester.ensureVisible(chip);
+    await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(chip, findsNothing);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('confirm-invoice-button')),
+      );
+      await tester.tap(find.byKey(const Key('confirm-invoice-button')));
+      await tester.pumpAndSettle();
+      expect(repository.savedInvoice?.categoryId, 'food');
+    },
+  );
 }
 
 class _RecordingInvoiceRepository implements InvoiceRepository {
   InvoiceEntity? savedInvoice;
+  final merchantCategories = <String, String>{};
+  final savedRules = <String, String>{};
+
+  @override
+  Future<String?> categoryForMerchant(String merchant) async =>
+      merchantCategories[merchant.trim()];
+
+  @override
+  Future<void> saveMerchantRule(String merchant, String categoryId) async {
+    savedRules[merchant] = categoryId;
+  }
+
   CategoryEntity? savedCategory;
   void Function(CategoryEntity)? onCategorySaved;
 

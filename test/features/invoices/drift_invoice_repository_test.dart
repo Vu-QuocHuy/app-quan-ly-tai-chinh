@@ -73,6 +73,49 @@ void main() {
     expect(summary.totalMinor, 105000);
   });
 
+  test('persists the seller address and queues it for sync', () async {
+    final base = _invoice(
+      id: 'invoice-address',
+      seller: 'Cửa hàng Địa Chỉ',
+      date: DateTime(2026, 8, 20),
+      categoryId: 'other',
+    );
+    await repository.saveInvoice(
+      base.copyWith(sellerAddress: '12 Lê Lợi, Quận 1, TP.HCM'),
+    );
+
+    final restored = await repository.findById('invoice-address');
+    expect(restored?.sellerAddress, '12 Lê Lợi, Quận 1, TP.HCM');
+    final event = await database
+        .customSelect(
+          "SELECT payload_json FROM sync_outbox_events "
+          "WHERE aggregate_type = 'invoice' AND aggregate_id = ?",
+          variables: [Variable.withString('invoice-address')],
+        )
+        .getSingle();
+    final payload = jsonDecode(event.read<String>('payload_json')) as Map;
+    expect(payload['sellerAddress'], '12 Lê Lợi, Quận 1, TP.HCM');
+
+    // clearSellerAddress xóa được giá trị đã lưu; hóa đơn cũ không có địa chỉ.
+    await repository.saveInvoice(restored!.copyWith(clearSellerAddress: true));
+    expect(
+      (await repository.findById('invoice-address'))?.sellerAddress,
+      isNull,
+    );
+    await repository.saveInvoice(
+      _invoice(
+        id: 'invoice-no-address',
+        seller: 'Không địa chỉ',
+        date: DateTime(2026, 8, 21),
+        categoryId: 'other',
+      ),
+    );
+    expect(
+      (await repository.findById('invoice-no-address'))?.sellerAddress,
+      isNull,
+    );
+  });
+
   test('persists original image bytes in the local database', () async {
     final now = DateTime(2026, 8, 20);
     final invoice = InvoiceEntity(

@@ -82,19 +82,18 @@ void main() {
     expect(find.byKey(const ValueKey('ai-lab-panel-body')), findsOneWidget);
     expect(find.byType(AiLabControlPanel), findsOneWidget);
     expect(find.text('Lượt gọi LLM: 0'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget); // chưa có OCR nào
 
     AiLabStore.instance.recordCall(
       const AiLabCall(
-        action: 'extract',
+        action: 'chat',
         durationMs: 1,
+        llmCalls: 1,
         inputTokens: 10,
-        thinkingTokens: 0,
         outputTokens: 5,
       ),
     );
     await tester.pump();
-    expect(find.text('suy luận 0'), findsOneWidget);
+    expect(find.text('Lượt gọi LLM: 1'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ai-lab-panel-toggle')));
     await tester.pump();
@@ -147,6 +146,6 @@ void main() {
     overrides.setFlag(AiOptimizationFlag.chatLocalRouter, true);
     await tester.pump();
     expect(find.text('TÙY CHỈNH'), findsOneWidget);
-    expect(find.text('1/10 bật'), findsOneWidget);
+    expect(find.text('1/6 bật'), findsOneWidget);
   });
 }

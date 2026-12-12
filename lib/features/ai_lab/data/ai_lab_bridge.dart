@@ -62,17 +62,6 @@ class AiLabImportAsset extends AiLabCommand {
   int get hashCode => Object.hash('importAsset', assetPath);
 }
 
-class AiLabTamper extends AiLabCommand {
-  const AiLabTamper(this.on);
-  final bool on;
-
-  @override
-  bool operator ==(Object other) => other is AiLabTamper && other.on == on;
-
-  @override
-  int get hashCode => Object.hash('tamper', on);
-}
-
 class AiLabReset extends AiLabCommand {
   const AiLabReset();
 
@@ -168,9 +157,6 @@ AiLabCommand? parseAiLabMessage(Object? data, String origin) {
           return null;
         }
         return AiLabImportAsset(value);
-      case 'tamper':
-        if (value is! bool) return null;
-        return AiLabTamper(value);
       case 'reset':
         return const AiLabReset();
       case 'flags':
@@ -195,9 +181,6 @@ Future<void> runAiLabCommand(AiLabActions actions, AiLabCommand command) {
       return Future<void>.value();
     case AiLabImportAsset(:final assetPath):
       return actions.importAsset(assetPath);
-    case AiLabTamper(:final on):
-      actions.setTamperTotal(on);
-      return Future<void>.value();
     case AiLabReset():
       return actions.resetLocal();
     case AiLabFlags(:final spec):

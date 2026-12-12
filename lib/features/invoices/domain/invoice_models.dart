@@ -77,6 +77,7 @@ class InvoiceEntity {
     required this.updatedAt,
     this.cloudId,
     this.invoiceSymbol,
+    this.sellerAddress,
     this.issuedAt,
     this.sourceHash,
     this.categoryId,
@@ -95,6 +96,9 @@ class InvoiceEntity {
   final String? cloudId;
   final String sellerName;
   final String? invoiceSymbol;
+
+  /// Địa chỉ cửa hàng (trường OCR thứ 4); null khi không đọc được.
+  final String? sellerAddress;
   final DateTime? issuedAt;
   final String currencyCode;
   final int subtotalMinor;
@@ -125,6 +129,8 @@ class InvoiceEntity {
     String? sellerName,
     String? cloudId,
     String? invoiceSymbol,
+    String? sellerAddress,
+    bool clearSellerAddress = false,
     DateTime? issuedAt,
     String? currencyCode,
     int? subtotalMinor,
@@ -151,6 +157,9 @@ class InvoiceEntity {
       cloudId: cloudId ?? this.cloudId,
       sellerName: sellerName ?? this.sellerName,
       invoiceSymbol: invoiceSymbol ?? this.invoiceSymbol,
+      sellerAddress: clearSellerAddress
+          ? null
+          : sellerAddress ?? this.sellerAddress,
       issuedAt: issuedAt ?? this.issuedAt,
       currencyCode: currencyCode ?? this.currencyCode,
       subtotalMinor: subtotalMinor ?? this.subtotalMinor,

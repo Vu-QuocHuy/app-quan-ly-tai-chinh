@@ -40,13 +40,13 @@ void main() {
     final a = subject.stream.listen((event) => first.add(event.event));
     final b = subject.stream.listen((event) => second.add(event.event));
 
-    subject.recordDuplicateBlocked(payloadBytes: 10);
+    subject.recordLocal('classify');
     await Future<void>.delayed(Duration.zero);
     await a.cancel();
     await b.cancel();
 
-    expect(first, ['dedup_blocked']);
-    expect(second, ['dedup_blocked']);
+    expect(first, ['local_answer']);
+    expect(second, ['local_answer']);
   });
 
   test('remote calls are attributed to the current turn', () {
@@ -62,11 +62,6 @@ void main() {
       duration: const Duration(milliseconds: 1200),
       succeeded: true,
     );
-    subject.recordRemoteCall(
-      'extract_status',
-      duration: const Duration(milliseconds: 50),
-      succeeded: true,
-    );
     turn.end();
 
     final summary = subject.summarize();
@@ -75,11 +70,10 @@ void main() {
     expect(
       subject.events.where((event) => event.event == 'remote_call'),
       hasLength(2),
-      reason: 'job status polling is bookkeeping, not AI work',
     );
   });
 
-  test('fallback turns and duplicate blocks are reported', () {
+  test('fallback turns are reported', () {
     final subject = telemetry();
     final turn = subject.beginTurn('chat');
     subject.recordRemoteCall(
@@ -91,12 +85,10 @@ void main() {
       ..markFallback()
       ..end()
       ..end();
-    subject.recordDuplicateBlocked(payloadBytes: 250000);
 
     final summary = subject.summarize();
     expect(summary.turnCount, 1, reason: 'end() is idempotent');
     expect(summary.fallbackCount, 1);
-    expect(summary.duplicateBlockedCount, 1);
   });
 
   test('exports CSV and uploads in batches when enabled', () async {

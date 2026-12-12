@@ -276,6 +276,7 @@ class SyncPullCoordinator {
     if (left.id != right.id ||
         left.sellerName != right.sellerName ||
         left.invoiceSymbol != right.invoiceSymbol ||
+        left.sellerAddress != right.sellerAddress ||
         left.issuedAt != right.issuedAt ||
         left.currencyCode != right.currencyCode ||
         left.subtotalMinor != right.subtotalMinor ||

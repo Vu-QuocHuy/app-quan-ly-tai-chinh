@@ -20,9 +20,6 @@ abstract interface class AiLabActions {
   /// `x-finmi-fault` to inject: `429`, `500`, `timeout` or `null`.
   void setFault(String? fault);
 
-  /// Simulated OCR error: distort the extracted total before validation.
-  void setTamperTotal(bool on);
-
   /// Sets the AI optimisation flags of this app instance at runtime. [spec] is
   /// `'b0'` (all off), `'b1'` (all on) or a `Map<String, bool>` keyed by flag
   /// key (unknown keys ignored, absent keys unchanged).
@@ -66,9 +63,6 @@ class DefaultAiLabActions implements AiLabActions {
 
   @override
   void setFault(String? fault) => AiLabStore.instance.fault = fault;
-
-  @override
-  void setTamperTotal(bool on) => AiLabStore.instance.tamperExtractTotal = on;
 
   @override
   void setFlags(Object spec) {

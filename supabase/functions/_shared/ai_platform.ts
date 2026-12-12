@@ -16,10 +16,6 @@ export type AiUsage = {
 
 /** AI optimization flags stored in `public.app_feature_flags`. */
 export const aiFlagKeys = [
-  "ai.extract.thinking_low",
-  "ai.extract.image_1600",
-  "ai.extract.precheck_dedup",
-  "ai.extract.validator",
   "ai.chat.local_router",
   "ai.chat.merge_calls",
   "ai.chat.prompt_v2",

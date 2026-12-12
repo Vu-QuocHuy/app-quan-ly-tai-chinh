@@ -71,13 +71,6 @@ void main() {
     expect(AiLabStore.instance.fault, isNull);
   });
 
-  test('setTamperTotal ghi vào AiLabStore', () {
-    actions.setTamperTotal(true);
-    expect(AiLabStore.instance.tamperExtractTotal, isTrue);
-    actions.setTamperTotal(false);
-    expect(AiLabStore.instance.tamperExtractTotal, isFalse);
-  });
-
   test('importAsset đọc asset và tạo XFile cùng tên cho đường nhập ảnh', () async {
     await actions.importAsset('assets/ai_lab/receipt_normal.png');
     expect(loadedAssets, ['assets/ai_lab/receipt_normal.png']);
@@ -100,7 +93,6 @@ void main() {
     await preferences.setString('invoices.cache', 'giữ nguyên');
     AiLabStore.instance
       ..fault = '500'
-      ..tamperExtractTotal = true
       ..recordCall(const AiLabCall(action: 'chat', durationMs: 5, llmCalls: 2));
     AiTelemetry.instance.recordLocal('chat');
     container.read(aiLabPromptRequestProvider.notifier).state = 'chờ gửi';
@@ -112,7 +104,6 @@ void main() {
     await actions.resetLocal();
 
     expect(AiLabStore.instance.fault, isNull);
-    expect(AiLabStore.instance.tamperExtractTotal, isFalse);
     expect(AiLabStore.instance.totals.llmCalls, 0);
     expect(AiTelemetry.instance.events, isEmpty);
     expect(await history.loadLocal(), isEmpty);
