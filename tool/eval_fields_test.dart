@@ -16,6 +16,7 @@
 // address similarity >= 0.80 (similarity = 1 - Levenshtein / max length, accent-insensitive).
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoadon_insight/features/ingestion/data/local_onnx_ocr_service.dart';
@@ -48,24 +49,95 @@ String _iso(DateTime? d) => d == null
     ? ''
     : '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-String _gtAddress(Map<String, dynamic> row) {
-  final items = <(double, double, String)>[];
+typedef _AddrBox = ({double x1, double y1, double x2, double y2, double yc, String text});
+
+_AddrBox _rotateAddrBox(double x1, double y1, double x2, double y2, int rot, double w, double h, String text) {
+  double rx1 = x1, ry1 = y1, rx2 = x2, ry2 = y2;
+  if (rot == 90) {
+    rx1 = w - y2;
+    rx2 = w - y1;
+    ry1 = x1;
+    ry2 = x2;
+  } else if (rot == 180) {
+    rx1 = w - x2;
+    rx2 = w - x1;
+    ry1 = h - y2;
+    ry2 = h - y1;
+  } else if (rot == 270) {
+    rx1 = y1;
+    rx2 = y2;
+    ry1 = h - x2;
+    ry2 = h - x1;
+  }
+  final nx1 = math.min(rx1, rx2);
+  final nx2 = math.max(rx1, rx2);
+  final ny1 = math.min(ry1, ry2);
+  final ny2 = math.max(ry1, ry2);
+  return (x1: nx1, y1: ny1, x2: nx2, y2: ny2, yc: 0.5 * (ny1 + ny2), text: text);
+}
+
+double _xOverlapRatio(_AddrBox a, _AddrBox b) {
+  final inter = math.max(0.0, math.min(a.x2, b.x2) - math.max(a.x1, b.x1));
+  final minW = math.max(1.0, math.min(a.x2 - a.x1, b.x2 - b.x1));
+  return inter / minW;
+}
+
+String _gtAddress(Map<String, dynamic> row, LocalOcrResponse ocr) {
+  final rot = ((ocr.rotation % 360) + 360) % 360;
+  final w = ocr.imageWidth.toDouble();
+  final h = ocr.imageHeight.toDouble();
+  final boxes = <_AddrBox>[];
   for (final l in (row['lines'] as List? ?? const [])) {
     final m = l as Map<String, dynamic>;
     if (m['label'] != 'ADDRESS') continue;
     final seg = (m['segmentation'] as List?)?.first as List?;
-    if (seg == null || seg.length < 2) continue;
-    var ys = <double>[], xs = <double>[];
+    if (seg == null || seg.length < 4) continue;
+    var xs = <double>[], ys = <double>[];
     for (var i = 0; i + 1 < seg.length; i += 2) {
       xs.add((seg[i] as num).toDouble());
       ys.add((seg[i + 1] as num).toDouble());
     }
-    final yc = ys.reduce((a, b) => a + b) / ys.length;
-    final xc = xs.reduce((a, b) => a + b) / xs.length;
-    items.add((yc, xc, (m['text'] as String).trim()));
+    boxes.add(_rotateAddrBox(
+      xs.reduce(math.min),
+      ys.reduce(math.min),
+      xs.reduce(math.max),
+      ys.reduce(math.max),
+      rot,
+      w,
+      h,
+      (m['text'] as String).trim(),
+    ));
   }
-  items.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
-  return items.map((e) => e.$3).join(' ');
+  if (boxes.isEmpty) return '';
+
+  final heights = boxes.map((b) => math.max(1.0, b.y2 - b.y1)).toList()..sort();
+  final mid = heights.length ~/ 2;
+  final medH = heights.length.isOdd ? heights[mid] : 0.5 * (heights[mid - 1] + heights[mid]);
+  final rowThresh = math.max(6.0, 0.50 * medH);
+
+  boxes.sort((a, b) => a.yc != b.yc ? a.yc.compareTo(b.yc) : a.x1.compareTo(b.x1));
+  final rows = <List<_AddrBox>>[];
+  final rowMeans = <double>[];
+  for (final box in boxes) {
+    var canMerge = false;
+    if (rows.isNotEmpty && (box.yc - rowMeans.last).abs() <= rowThresh) {
+      canMerge = rows.last.every((b) => _xOverlapRatio(box, b) < 0.30);
+    }
+    if (canMerge) {
+      rows.last.add(box);
+      rowMeans[rowMeans.length - 1] =
+          rows.last.map((b) => b.yc).reduce((a, b) => a + b) / rows.last.length;
+    } else {
+      rows.add([box]);
+      rowMeans.add(box.yc);
+    }
+  }
+  final out = <String>[];
+  for (final r in rows) {
+    r.sort((a, b) => a.x1.compareTo(b.x1));
+    out.addAll(r.map((b) => b.text));
+  }
+  return out.join(' ');
 }
 
 void main() {
@@ -160,7 +232,7 @@ void main() {
         rec['seller_ok'] = ok;
         if (!ok) errors.add({'image_id': id, 'field': 'seller', 'gt': gSeller, 'pred': fields.sellerName, 'sim': double.parse(sim.toStringAsFixed(2))});
       }
-      final gAddr = _gtAddress(g);
+      final gAddr = _gtAddress(g, ocr);
       if (gAddr.isNotEmpty) {
         final s = stats['address']!;
         s[0]++;

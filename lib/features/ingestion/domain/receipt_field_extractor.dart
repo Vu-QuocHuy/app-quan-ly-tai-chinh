@@ -192,10 +192,23 @@ class ReceiptFieldExtractor {
     DateTime? now,
   }) {
     final lines = ocr.lines.where((l) => l.text.trim().isNotEmpty).toList();
-    final totalPick = _extractTotal(lines, ocr.imageHeight, lineItemsSum);
-    final datePick = _extractDate(lines, ocr.imageHeight, now ?? DateTime.now());
-    final sellerPick = _extractSeller(lines, ocr.imageHeight);
-    final address = _extractAddress(lines, ocr.imageHeight, sellerPick?.line);
+    final refNow = now ?? DateTime.now();
+    if (ocr.hasKieProbs) {
+      return _extractWithKieHybrid(ocr, lines, refNow, lineItemsSum);
+    }
+    return _extractWithRules(lines, ocr.imageHeight, refNow, lineItemsSum);
+  }
+
+  ReceiptFields _extractWithRules(
+    List<LocalOcrBoxLine> lines,
+    int imageHeight,
+    DateTime now,
+    int Function(int totalHint)? lineItemsSum,
+  ) {
+    final totalPick = _extractTotal(lines, imageHeight, lineItemsSum);
+    final datePick = _extractDate(lines, imageHeight, now);
+    final sellerPick = _extractSeller(lines, imageHeight);
+    final address = _extractAddress(lines, imageHeight, sellerPick?.line);
 
     return ReceiptFields(
       totalMinor: totalPick?.value ?? 0,
@@ -209,6 +222,310 @@ class ReceiptFieldExtractor {
       sellerRaw: sellerPick?.line.text ?? '',
       sellerConfidence: sellerPick?.confidence ?? 0.0,
       sellerAddress: address,
+    );
+  }
+
+  // ------------------------------------------------------- Layout-mMiniLM KIE
+
+  static const int _clsSeller = 1;
+  static const int _clsAddress = 2;
+  static const int _clsTimestamp = 3;
+  static const int _clsTotalKey = 4;
+  static const int _clsTotalVal = 5;
+
+  static const List<String> _kiePosTotalKw = [
+    'tong cong',
+    'tong tien',
+    'thanh toan',
+    'phai tra',
+    'total',
+    'cong tien',
+  ];
+
+  static const List<String> _kieNegTotalKw = [
+    'khach dua',
+    'tien mat',
+    'tien thua',
+    'tra lai',
+    'thoi lai',
+    'change',
+    'cash',
+    'chiet khau',
+    'giam gia',
+    'khuyen mai',
+    'discount',
+    'diem tich',
+    'tich luy',
+    'vat',
+    'thue gtgt',
+  ];
+
+  static int _argmax6(List<double> probs) {
+    var bestIdx = 0;
+    var bestVal = probs[0];
+    for (var i = 1; i < probs.length; i++) {
+      if (probs[i] > bestVal) {
+        bestVal = probs[i];
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  static List<LocalOcrBoxLine> _sortReadingOrder(List<LocalOcrBoxLine> boxes) {
+    if (boxes.length <= 1) return boxes;
+    final byY = List<LocalOcrBoxLine>.from(boxes)
+      ..sort((a, b) {
+        final byYc = a.yc.compareTo(b.yc);
+        return byYc != 0 ? byYc : a.x1.compareTo(b.x1);
+      });
+    final rows = <List<LocalOcrBoxLine>>[];
+    for (final b in byY) {
+      var placed = false;
+      for (final row in rows) {
+        final ref = row.last;
+        final minH = math.max(1.0, math.min(ref.height, b.height));
+        if ((b.yc - ref.yc).abs() <= 0.55 * minH) {
+          final inter = math.max(0.0, math.min(ref.x2, b.x2) - math.max(ref.x1, b.x1));
+          final minW = math.max(1.0, math.min(ref.width, b.width));
+          if (inter / minW < 0.30) {
+            row.add(b);
+            placed = true;
+            break;
+          }
+        }
+      }
+      if (!placed) rows.add([b]);
+    }
+    final out = <LocalOcrBoxLine>[];
+    for (final row in rows) {
+      row.sort((a, b) => a.x1.compareTo(b.x1));
+      out.addAll(row);
+    }
+    return out;
+  }
+
+  /// Hybrid KIE decoder combining on-device 2D Layout-mMiniLM INT8 probabilities
+  /// with VND amount parsing, date parsing, and per-field fallback to Rule v17.
+  ReceiptFields _extractWithKieHybrid(
+    LocalOcrResponse ocr,
+    List<LocalOcrBoxLine> lines,
+    DateTime now,
+    int Function(int totalHint)? lineItemsSum,
+  ) {
+    var maxX2 = 1.0;
+    var maxY2 = 1.0;
+    for (final l in lines) {
+      if (l.x2 > maxX2) maxX2 = l.x2;
+      if (l.y2 > maxY2) maxY2 = l.y2;
+    }
+    final imgW = ocr.imageWidth > 0 ? ocr.imageWidth.toDouble() : maxX2;
+    final imgH = ocr.imageHeight > 0 ? ocr.imageHeight.toDouble() : maxY2;
+
+    double normX1(LocalOcrBoxLine l) => (l.x1 / imgW * 1000.0).clamp(0.0, 1000.0);
+    double normYc(LocalOcrBoxLine l) => (l.yc / imgH * 1000.0).clamp(0.0, 1000.0);
+
+    final ordered = _sortReadingOrder(lines);
+
+    // 1) SELLER
+    final sellerBoxes = <LocalOcrBoxLine>[];
+    LocalOcrBoxLine? bestSellerBox;
+    var bestSellerProb = -1.0;
+    for (final l in ordered) {
+      final p = l.kieProbs;
+      if (p == null || p.length != 6) continue;
+      final ps = p[_clsSeller];
+      if (ps > bestSellerProb) {
+        bestSellerProb = ps;
+        bestSellerBox = l;
+      }
+      if (ps >= 0.40 || (_argmax6(p) == _clsSeller && ps >= 0.25)) {
+        sellerBoxes.add(l);
+      }
+    }
+    if (sellerBoxes.isEmpty && bestSellerBox != null && bestSellerProb >= 0.15) {
+      sellerBoxes.add(bestSellerBox);
+    }
+
+    String sellerName;
+    String sellerRaw;
+    double sellerConfidence;
+    LocalOcrBoxLine? sellerAnchor;
+    if (sellerBoxes.isNotEmpty) {
+      final rawJoined = sellerBoxes.map((l) => l.text.trim()).join(' ');
+      final cleaned = _cleanSeller(rawJoined);
+      if (cleaned.isNotEmpty) {
+        sellerName = cleaned;
+        sellerRaw = rawJoined;
+        sellerConfidence = sellerBoxes
+            .map((l) => l.kieProbs![_clsSeller])
+            .reduce(math.max)
+            .clamp(0.5, 0.99)
+            .toDouble();
+        sellerAnchor = sellerBoxes.first;
+      } else {
+        final fb = _extractSeller(lines, ocr.imageHeight);
+        sellerName = fb?.text ?? '';
+        sellerRaw = fb?.line.text ?? '';
+        sellerConfidence = fb?.confidence ?? 0.0;
+        sellerAnchor = fb?.line;
+      }
+    } else {
+      final fb = _extractSeller(lines, ocr.imageHeight);
+      sellerName = fb?.text ?? '';
+      sellerRaw = fb?.line.text ?? '';
+      sellerConfidence = fb?.confidence ?? 0.0;
+      sellerAnchor = fb?.line;
+    }
+
+    // 2) ADDRESS
+    final addrBoxes = <LocalOcrBoxLine>[];
+    for (final l in ordered) {
+      final p = l.kieProbs;
+      if (p == null || p.length != 6) continue;
+      final pa = p[_clsAddress];
+      if (pa >= 0.40 || (_argmax6(p) == _clsAddress && pa >= 0.25)) {
+        addrBoxes.add(l);
+      }
+    }
+    String? sellerAddress;
+    if (addrBoxes.isNotEmpty) {
+      final cleanedAddr = addrBoxes
+          .map(
+            (l) => l.text
+                .replaceFirst(
+                  RegExp(
+                    r'^(địa\s*chỉ\s*đại\s*lý|địa\s*chỉ|đại\s*lý|dia\s*chi\s*dai\s*ly|dia\s*chi|dai\s*ly|đc|d/c)\s*[:\-]?\s*',
+                    caseSensitive: false,
+                  ),
+                  '',
+                )
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .replaceAll(RegExp(r'^[,.\s]+|[,.\s]+$'), '')
+                .trim(),
+          )
+          .where((t) => t.isNotEmpty)
+          .join(', ');
+      if (cleanedAddr.isNotEmpty) {
+        sellerAddress = cleanedAddr;
+      }
+    }
+    sellerAddress ??= _extractAddress(lines, ocr.imageHeight, sellerAnchor);
+
+    // 3) TIMESTAMP
+    _DateHit? datePick;
+    final tsCandidates = ordered
+        .where((l) => l.kieProbs != null && l.kieProbs!.length == 6)
+        .toList()
+      ..sort((a, b) => b.kieProbs![_clsTimestamp].compareTo(a.kieProbs![_clsTimestamp]));
+    for (final l in tsCandidates) {
+      final pt = l.kieProbs![_clsTimestamp];
+      if (pt < 0.08) break;
+      final hit = _extractDate([l], ocr.imageHeight, now);
+      if (hit != null) {
+        datePick = _DateHit(
+          hit.date,
+          hit.raw,
+          hit.score,
+          math.max(hit.confidence, pt.clamp(0.5, 0.99).toDouble()),
+        );
+        break;
+      }
+    }
+    datePick ??= _extractDate(lines, ocr.imageHeight, now);
+
+    // 4) TOTAL (TOTAL_VAL + TOTAL_KEY row bonus + anti-keyword guard)
+    final keyBoxes = <LocalOcrBoxLine>[];
+    for (final l in ordered) {
+      final p = l.kieProbs;
+      if (p != null && p.length == 6 && p[_clsTotalKey] >= 0.20) {
+        keyBoxes.add(l);
+      }
+    }
+
+    int? bestTotalVal;
+    double bestTotalScore = -1e9;
+    double bestTotalPVal = 0.0;
+    double bestTotalKeyBonus = 0.0;
+    String bestTotalRaw = '';
+
+    for (final l in ordered) {
+      final p = l.kieProbs;
+      if (p == null || p.length != 6) continue;
+      final validAmounts = _amountsOf(l).where((a) => !a.tiny && !a.negative).toList();
+      if (validAmounts.isEmpty) continue;
+
+      final pVal = p[_clsTotalVal];
+      final lyc = normYc(l);
+      final lx1 = normX1(l);
+
+      var keyBonus = 0.0;
+      for (final k in keyBoxes) {
+        if ((lyc - normYc(k)).abs() <= 38.0 && lx1 >= normX1(k) - 25.0) {
+          final bonus = 0.40 * k.kieProbs![_clsTotalKey];
+          if (bonus > keyBonus) keyBonus = bonus;
+        }
+      }
+
+      final rowBuf = StringBuffer();
+      for (final other in ordered) {
+        if ((normYc(other) - lyc).abs() <= 32.0 && normX1(other) <= lx1 + 20.0) {
+          rowBuf
+            ..write(' ')
+            ..write(VietnameseText.fold(other.text));
+        }
+      }
+      final rowFolded = rowBuf.toString();
+      final hasPos = _kiePosTotalKw.any(rowFolded.contains);
+      final hasNeg = _kieNegTotalKw.any(rowFolded.contains);
+      final kwAdj = hasPos ? 0.15 : (hasNeg ? -0.35 : 0.0);
+
+      final score = pVal + keyBonus + kwAdj;
+      final pickedAmt = validAmounts.last.value;
+      if (score > bestTotalScore ||
+          (score == bestTotalScore && bestTotalVal != null && pickedAmt > bestTotalVal)) {
+        bestTotalScore = score;
+        bestTotalVal = pickedAmt;
+        bestTotalPVal = pVal;
+        bestTotalKeyBonus = keyBonus;
+        bestTotalRaw = l.text;
+      }
+    }
+
+    int totalMinor;
+    TotalConfidence totalConf;
+    String totalEvidence;
+    String totalRaw;
+
+    final hasKieTotalSignal = bestTotalPVal >= 0.10 || bestTotalKeyBonus > 0.0;
+    if (bestTotalVal != null && hasKieTotalSignal && bestTotalScore >= 0.15) {
+      totalMinor = bestTotalVal;
+      totalConf = bestTotalScore >= 0.75
+          ? TotalConfidence.high
+          : (bestTotalScore >= 0.40 ? TotalConfidence.medium : TotalConfidence.low);
+      totalEvidence =
+          'Layout-mMiniLM KIE INT8 (p_val=${bestTotalPVal.toStringAsFixed(2)}, score=${bestTotalScore.toStringAsFixed(2)})';
+      totalRaw = bestTotalRaw;
+    } else {
+      final fb = _extractTotal(lines, ocr.imageHeight, lineItemsSum);
+      totalMinor = fb?.value ?? 0;
+      totalConf = fb == null ? TotalConfidence.none : _confidence(fb);
+      totalEvidence = fb?.reason.join('; ') ?? '';
+      totalRaw = fb?.rawText ?? '';
+    }
+
+    return ReceiptFields(
+      totalMinor: totalMinor,
+      totalConfidence: totalConf,
+      totalEvidence: totalEvidence,
+      totalRaw: totalRaw,
+      issuedAt: datePick?.date,
+      dateRaw: datePick?.raw ?? '',
+      dateConfidence: datePick?.confidence ?? 0.0,
+      sellerName: sellerName,
+      sellerRaw: sellerRaw,
+      sellerConfidence: sellerConfidence,
+      sellerAddress: sellerAddress,
     );
   }
 

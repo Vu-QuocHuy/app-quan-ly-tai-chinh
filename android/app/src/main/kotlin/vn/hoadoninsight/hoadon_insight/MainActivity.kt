@@ -14,8 +14,10 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val ocrExecutor = Executors.newSingleThreadExecutor()
+    private val sttExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var localOcrEngine: LocalReceiptOcrEngine? = null
+    private var localSttEngine: LocalSpeechToTextEngine? = null
 
     private val bankPackages = mapOf(
         "mb" to "com.mbmobile",
@@ -49,25 +51,66 @@ class MainActivity : FlutterActivity() {
                         val payload = mapOf(
                             "imageWidth" to ocr.imageWidth,
                             "imageHeight" to ocr.imageHeight,
+                            "rotation" to ocr.rotation,
                             "detMs" to ocr.detMs,
                             "recMs" to ocr.recMs,
-                            "totalMs" to (ocr.detMs + ocr.recMs),
+                            "kieMs" to ocr.kieMs,
+                            "totalMs" to (ocr.detMs + ocr.recMs + ocr.kieMs),
                             "modelName" to ocr.modelName,
                             "lines" to ocr.lines.map { line ->
-                                mapOf(
-                                    "text" to line.text,
-                                    "confidence" to line.confidence,
-                                    "x1" to line.x1,
-                                    "y1" to line.y1,
-                                    "x2" to line.x2,
-                                    "y2" to line.y2,
-                                )
+                                buildMap<String, Any?> {
+                                    put("text", line.text)
+                                    put("confidence", line.confidence)
+                                    put("x1", line.x1)
+                                    put("y1", line.y1)
+                                    put("x2", line.x2)
+                                    put("y2", line.y2)
+                                    if (line.kieProbs != null) {
+                                        put("kieProbs", line.kieProbs)
+                                    }
+                                }
                             },
                         )
                         mainHandler.post { result.success(payload) }
                     } catch (e: Throwable) {
                         mainHandler.post {
                             result.error("local_ocr_failed", e.message ?: "Local OCR error", null)
+                        }
+                    }
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/local_stt")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "transcribeWav") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val bytes = call.argument<ByteArray>("bytes")
+                val locale = call.argument<String>("locale") ?: "vi-VN"
+                if (bytes == null || bytes.isEmpty()) {
+                    result.error("invalid_args", "Missing WAV audio bytes", null)
+                    return@setMethodCallHandler
+                }
+                val engine = localSttEngine ?: LocalSpeechToTextEngine(applicationContext).also {
+                    localSttEngine = it
+                }
+                sttExecutor.execute {
+                    try {
+                        val stt = engine.transcribeWav(bytes, locale)
+                        val payload = mapOf(
+                            "text" to stt.text,
+                            "audioMs" to stt.audioMs,
+                            "vadMs" to stt.vadMs,
+                            "encodeMs" to stt.encodeMs,
+                            "decodeMs" to stt.decodeMs,
+                            "totalMs" to stt.totalMs,
+                            "modelName" to stt.modelName,
+                        )
+                        mainHandler.post { result.success(payload) }
+                    } catch (e: Throwable) {
+                        mainHandler.post {
+                            result.error("local_stt_failed", e.message ?: "Local STT error", null)
                         }
                     }
                 }
@@ -168,7 +211,10 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         localOcrEngine?.close()
         localOcrEngine = null
+        localSttEngine?.close()
+        localSttEngine = null
         ocrExecutor.shutdown()
+        sttExecutor.shutdown()
         super.onDestroy()
     }
 }

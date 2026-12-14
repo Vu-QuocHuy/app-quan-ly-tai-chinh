@@ -10,6 +10,7 @@ class LocalOcrBoxLine {
     required this.y1,
     required this.x2,
     required this.y2,
+    this.kieProbs,
   });
 
   final String text;
@@ -19,12 +20,22 @@ class LocalOcrBoxLine {
   final double x2;
   final double y2;
 
+  /// Optional 6-class softmax probabilities from on-device Layout-mMiniLM KIE:
+  /// `[OTHER, SELLER, ADDRESS, TIMESTAMP, TOTAL_KEY, TOTAL_VAL]`.
+  final List<double>? kieProbs;
+
   double get xc => (x1 + x2) / 2.0;
   double get yc => (y1 + y2) / 2.0;
   double get width => (x2 - x1).abs();
   double get height => (y2 - y1).abs();
 
   factory LocalOcrBoxLine.fromMap(Map<Object?, Object?> map) {
+    final rawProbs = map['kieProbs'] as List<Object?>?;
+    final parsedProbs = rawProbs != null && rawProbs.length == 6
+        ? rawProbs
+              .map((e) => (e as num?)?.toDouble() ?? 0.0)
+              .toList(growable: false)
+        : null;
     return LocalOcrBoxLine(
       text: (map['text'] as String? ?? '').trim(),
       confidence: (map['confidence'] as num?)?.toDouble() ?? 0.0,
@@ -32,6 +43,7 @@ class LocalOcrBoxLine {
       y1: (map['y1'] as num?)?.toDouble() ?? 0.0,
       x2: (map['x2'] as num?)?.toDouble() ?? 0.0,
       y2: (map['y2'] as num?)?.toDouble() ?? 0.0,
+      kieProbs: parsedProbs,
     );
   }
 }
@@ -41,8 +53,10 @@ class LocalOcrResponse {
   const LocalOcrResponse({
     required this.imageWidth,
     required this.imageHeight,
+    this.rotation = 0,
     required this.detMs,
     required this.recMs,
+    this.kieMs = 0,
     required this.totalMs,
     required this.modelName,
     required this.lines,
@@ -50,21 +64,29 @@ class LocalOcrResponse {
 
   final int imageWidth;
   final int imageHeight;
+  final int rotation;
   final int detMs;
   final int recMs;
+  final int kieMs;
   final int totalMs;
   final String modelName;
   final List<LocalOcrBoxLine> lines;
+
+  bool get hasKieProbs =>
+      lines.any((l) => l.kieProbs != null && l.kieProbs!.length == 6);
 
   factory LocalOcrResponse.fromMap(Map<Object?, Object?> map) {
     final rawLines = map['lines'] as List<Object?>? ?? const [];
     return LocalOcrResponse(
       imageWidth: (map['imageWidth'] as num?)?.toInt() ?? 0,
       imageHeight: (map['imageHeight'] as num?)?.toInt() ?? 0,
+      rotation: (map['rotation'] as num?)?.toInt() ?? 0,
       detMs: (map['detMs'] as num?)?.toInt() ?? 0,
       recMs: (map['recMs'] as num?)?.toInt() ?? 0,
+      kieMs: (map['kieMs'] as num?)?.toInt() ?? 0,
       totalMs: (map['totalMs'] as num?)?.toInt() ?? 0,
-      modelName: map['modelName'] as String? ?? 'ppocrv6_tiny_det+viesvtr_int8_static',
+      modelName:
+          map['modelName'] as String? ?? 'ppocrv6_tiny_det+viesvtr_int8_static',
       lines: rawLines
           .whereType<Map<Object?, Object?>>()
           .map(LocalOcrBoxLine.fromMap)
@@ -74,8 +96,8 @@ class LocalOcrResponse {
   }
 }
 
-/// Bridge to the Android native ONNX Runtime receipt OCR engine
-/// (`PP-OCRv6_tiny_det.onnx` + `viesvtr_int8_static.onnx`).
+/// Bridge to the Android native ONNX Runtime receipt OCR + KIE engine
+/// (`PP-OCRv6_tiny_det.onnx` + `viesvtr_int8_static.onnx` + `layout_kie_int8.onnx`).
 class LocalOnnxOcrService {
   const LocalOnnxOcrService({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('hoadoninsight/local_ocr');

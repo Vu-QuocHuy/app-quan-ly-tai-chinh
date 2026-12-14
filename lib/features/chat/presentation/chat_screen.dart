@@ -28,6 +28,7 @@ import '../domain/chat_routing_rules.dart';
 import '../domain/assistant_command.dart';
 import '../domain/voice_activity.dart';
 import '../data/assistant_command_client.dart';
+import '../data/local_onnx_speech_service.dart';
 import '../application/assistant_actions.dart';
 import '../application/assistant_read_tools.dart';
 import '../application/chat_metrics.dart';
@@ -717,25 +718,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await deleteVoiceFile(recordingPath);
       recordingPath = null;
       if (!mounted || session != _voiceSession) return;
-      final client = ref.read(supabaseClientProvider);
-      if (client == null) throw StateError('Chưa kết nối được dịch vụ AI.');
-      final response = await client.functions.invoke(
-        'ai-api',
-        body: {
-          'action': 'transcribe',
-          'locale': requestLocale,
-          'requestId': _uuid.v4(),
-          'audioBase64': base64Encode(bytes),
-        },
-      );
+      final localStt = await ref
+          .read(localOnnxSpeechServiceProvider)
+          .transcribeWav(bytes, locale: requestLocale);
       if (!mounted || session != _voiceSession) return;
-      final data = response.data;
-      if (data is! Map || data['text'] is! String) {
-        throw const FormatException(
-          'Dịch vụ phiên âm trả dữ liệu không hợp lệ.',
+      final String transcript;
+      if (localStt != null) {
+        transcript = localStt.text.trim();
+      } else {
+        final client = ref.read(supabaseClientProvider);
+        if (client == null) throw StateError('Chưa kết nối được dịch vụ AI.');
+        final response = await client.functions.invoke(
+          'ai-api',
+          body: {
+            'action': 'transcribe',
+            'locale': requestLocale,
+            'requestId': _uuid.v4(),
+            'audioBase64': base64Encode(bytes),
+          },
         );
+        if (!mounted || session != _voiceSession) return;
+        final data = response.data;
+        if (data is! Map || data['text'] is! String) {
+          throw const FormatException(
+            'Dịch vụ phiên âm trả dữ liệu không hợp lệ.',
+          );
+        }
+        transcript = (data['text'] as String).trim();
       }
-      final transcript = (data['text'] as String).trim();
       if (transcript.isEmpty) {
         throw StateError('Không nhận diện được lời nói. Hãy thử lại.');
       }

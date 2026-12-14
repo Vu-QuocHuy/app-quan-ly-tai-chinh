@@ -24,6 +24,8 @@ data class OcrLineResult(
     val y1: Double,
     val x2: Double,
     val y2: Double,
+    /** Optional 6-class Layout-mMiniLM KIE probabilities [OTHER, SELLER, ADDRESS, TIMESTAMP, TOTAL_KEY, TOTAL_VAL]. */
+    val kieProbs: List<Double>? = null,
 )
 
 data class LocalOcrResult(
@@ -35,6 +37,7 @@ data class LocalOcrResult(
     val lines: List<OcrLineResult>,
     /** Degrees clockwise applied to the decoded bitmap (0/90/180/270); width/height and boxes are in the rotated image. */
     val rotation: Int = 0,
+    val kieMs: Long = 0L,
 )
 
 /** One recognized box: text (NFC, trimmed) and mean softmax confidence; empty text when skipped or nothing was read. */
@@ -50,7 +53,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
     companion object {
         private const val DET_ASSET = "ocr/ppocrv6_tiny_det.onnx"
         private const val REC_ASSET = "ocr/viesvtr_int8_static.onnx"
-        private const val MODEL_NAME = "ppocrv6_tiny_det+viesvtr_int8_static"
+        private const val MODEL_NAME = "ppocrv6_tiny_det+viesvtr_int8_static+layout_kie_int8"
 
         // Exact 229-character VietOCR/VieSVTR vocab (index 0 = CTC blank, 1..229 = chars)
         private const val VOCAB =
@@ -79,6 +82,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
     @Volatile private var detSession: OrtSession? = null
     @Volatile private var recSession: OrtSession? = null
+    private val kieEngine = LocalReceiptKieEngine(context)
     private val initLock = Any()
 
     private fun ensureInitialized() {
@@ -165,14 +169,27 @@ class LocalReceiptOcrEngine(private val context: Context) {
                 recNanos += System.nanoTime() - t3
             }
 
+            var finalLines = lines
+            var kieMs = 0L
+            if (finalLines.isNotEmpty()) {
+                try {
+                    val (annotated, ms) = kieEngine.annotate(working.width, working.height, finalLines)
+                    finalLines = annotated
+                    kieMs = ms
+                } catch (_: Throwable) {
+                    // Graceful fallback: Dart ReceiptFieldExtractor falls back to Rule v17 when kieProbs is null.
+                }
+            }
+
             return LocalOcrResult(
                 imageWidth = working.width,
                 imageHeight = working.height,
                 detMs = detNanos / 1_000_000L,
                 recMs = recNanos / 1_000_000L,
                 modelName = MODEL_NAME,
-                lines = lines,
+                lines = finalLines,
                 rotation = rotation,
+                kieMs = kieMs,
             )
         } finally {
             if (working !== bitmap) working.recycle()
@@ -540,6 +557,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
     fun close() {
         detSession?.close()
         recSession?.close()
+        kieEngine.close()
         detSession = null
         recSession = null
     }
