@@ -72,7 +72,7 @@ class LocalReceiptRuleParser {
     final f = extractFields(ocr, now: now);
     final total = f.totalMinor;
 
-    final invoice = InvoiceEntity(
+    final draft = InvoiceEntity(
       id: id,
       sellerName: f.sellerName,
       sellerAddress: f.sellerAddress,
@@ -99,11 +99,21 @@ class LocalReceiptRuleParser {
           source: input.sourceType,
           confidence: f.sellerConfidence,
         ),
+        if ((f.sellerAddress ?? '').trim().isNotEmpty)
+          FieldEvidenceEntity(
+            id: '$id-address',
+            fieldName: 'sellerAddress',
+            rawValue: f.sellerAddress,
+            normalizedValue: f.sellerAddress!.trim(),
+            source: input.sourceType,
+            // The address is read from the same header block as the seller.
+            confidence: f.sellerConfidence,
+          ),
         FieldEvidenceEntity(
           id: '$id-date',
-          fieldName: 'issuedAt',
+          fieldName: InvoiceValidator.dateFieldName,
           rawValue: f.dateRaw,
-          normalizedValue: f.issuedAt?.toIso8601String() ?? '',
+          normalizedValue: InvoiceValidator.dateEvidenceValue(f.issuedAt),
           source: input.sourceType,
           confidence: f.dateConfidence,
         ),
@@ -118,6 +128,8 @@ class LocalReceiptRuleParser {
       ],
     );
 
+    // Flags a missing/future date and totals mismatches on the review screen.
+    final invoice = _validator.applyRuleConfidence(draft);
     final validation = _validator.validate(invoice);
     final warnings = <String>[
       'OCR cục bộ (${ocr.modelName}, ${ocr.totalMs} ms: det ${ocr.detMs} ms + rec ${ocr.recMs} ms, ${lines.length} dòng). Vui lòng kiểm tra trước khi lưu.',
@@ -159,13 +171,15 @@ class LocalReceiptRuleParser {
         if (row.yc >= footerFloorY) break;
         continue;
       }
-      if (_tableHeaderKw.hasMatch(rowNorm) || _nonItemMetaKw.hasMatch(rowNorm)) {
+      if (_tableHeaderKw.hasMatch(rowNorm) ||
+          _nonItemMetaKw.hasMatch(rowNorm)) {
         continue;
       }
 
       final parsed = _parseSingleVisualRow(row);
       if (parsed != null) {
-        if (receiptTotal <= 0 || parsed.amount <= (receiptTotal * 1.15).round()) {
+        if (receiptTotal <= 0 ||
+            parsed.amount <= (receiptTotal * 1.15).round()) {
           out.add(_toLineEntity(invoiceId, out.length, parsed));
         }
         continue;
@@ -177,13 +191,17 @@ class LocalReceiptRuleParser {
         for (var k = i + 1; k <= math.min(i + 2, rows.length - 1); k++) {
           final next = rows[k];
           final gap = next.yc - row.yc;
-          final maxGap = math.max(row.height, next.height) * (k == i + 1 ? 2.5 : 4.2);
+          final maxGap =
+              math.max(row.height, next.height) * (k == i + 1 ? 2.5 : 4.2);
           if (gap <= 0 || gap > maxGap) break;
-          final nextNorm = stripVietnameseAccents(next.joinedText).toLowerCase();
+          final nextNorm = stripVietnameseAccents(next.joinedText)
+              .toLowerCase();
           if (_footerBoundaryKw.hasMatch(nextNorm)) break;
           if (_nonItemMetaKw.hasMatch(nextNorm)) continue;
 
-          final nextClean = next.joinedText.replaceFirst(_pricePrefixKw, '').trim();
+          final nextClean = next.joinedText
+              .replaceFirst(_pricePrefixKw, '')
+              .trim();
           final nextAmounts = _collectRowAmounts(next);
           if (nextAmounts.isNotEmpty && !_looksLikePureItemName(nextClean)) {
             final item = _buildParsedItem(
@@ -192,7 +210,8 @@ class LocalReceiptRuleParser {
               amounts: nextAmounts,
             );
             if (item != null &&
-                (receiptTotal <= 0 || item.amount <= (receiptTotal * 1.15).round())) {
+                (receiptTotal <= 0 ||
+                    item.amount <= (receiptTotal * 1.15).round())) {
               out.add(_toLineEntity(invoiceId, out.length, item));
               i = k;
             }
@@ -207,7 +226,8 @@ class LocalReceiptRuleParser {
   }
 
   List<_VisualRow> _groupVisualRows(List<LocalOcrBoxLine> lines) {
-    final sorted = [...lines]..sort((a, b) {
+    final sorted = [...lines]
+      ..sort((a, b) {
         final cmpY = a.yc.compareTo(b.yc);
         return cmpY != 0 ? cmpY : a.xc.compareTo(b.xc);
       });
@@ -267,7 +287,11 @@ class LocalReceiptRuleParser {
     }
 
     if (!_looksLikePureItemName(name)) return null;
-    return _buildParsedItem(name: name, numericText: numericText, amounts: amounts);
+    return _buildParsedItem(
+      name: name,
+      numericText: numericText,
+      amounts: amounts,
+    );
   }
 
   static String _cleanItemName(String raw) {
@@ -292,7 +316,9 @@ class LocalReceiptRuleParser {
 
     if (amounts.length >= 2) {
       final candidateUnit = amounts[amounts.length - 2];
-      if (candidateUnit > 0 && amount >= candidateUnit && amount % candidateUnit == 0) {
+      if (candidateUnit > 0 &&
+          amount >= candidateUnit &&
+          amount % candidateUnit == 0) {
         final derivedQty = amount ~/ candidateUnit;
         if (derivedQty >= 1 && derivedQty <= 99) {
           qty = derivedQty.toDouble();
@@ -303,10 +329,13 @@ class LocalReceiptRuleParser {
 
     // Check explicit small quantity token like "2", "2x", "x2" before the prices
     if (qty == 1.0) {
-      final qtyMatch = RegExp(r'(?:^|\s)[x*×]?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*[x*×]?(?:\s|$)')
-          .firstMatch(numericText);
+      final qtyMatch = RegExp(
+        r'(?:^|\s)[x*×]?\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*[x*×]?(?:\s|$)',
+      ).firstMatch(numericText);
       if (qtyMatch != null) {
-        final parsedQty = double.tryParse(qtyMatch.group(1)!.replaceAll(',', '.'));
+        final parsedQty = double.tryParse(
+          qtyMatch.group(1)!.replaceAll(',', '.'),
+        );
         if (parsedQty != null && parsedQty > 0 && parsedQty <= 99) {
           final impliedUnit = (amount / parsedQty).round();
           if ((impliedUnit * parsedQty - amount).abs() <= 50) {
@@ -336,18 +365,27 @@ class LocalReceiptRuleParser {
   bool _isPureNumericToken(String text) {
     final t = text.trim();
     if (t.isEmpty) return false;
-    return RegExp(r'^[x*×]?\s*\d[\d.,\s]*(?:vnđ|vnd|đ)?$', caseSensitive: false).hasMatch(t);
+    return RegExp(
+      r'^[x*×]?\s*\d[\d.,\s]*(?:vnđ|vnd|đ)?$',
+      caseSensitive: false,
+    ).hasMatch(t);
   }
 
   bool _looksLikePureItemName(String text) {
     final cleaned = normalizeDisplayText(text);
     if (cleaned.length < 2) return false;
     if (parseVndAmounts(cleaned).isNotEmpty) return false;
-    final letterCount = RegExp(r'[a-zA-Z]').allMatches(stripVietnameseAccents(cleaned)).length;
+    final letterCount = RegExp(r'[a-zA-Z]')
+        .allMatches(stripVietnameseAccents(cleaned))
+        .length;
     return letterCount >= 2;
   }
 
-  InvoiceLineEntity _toLineEntity(String invoiceId, int index, _ParsedLineItem item) {
+  InvoiceLineEntity _toLineEntity(
+    String invoiceId,
+    int index,
+    _ParsedLineItem item,
+  ) {
     return InvoiceLineEntity(
       id: '$invoiceId-line-$index',
       description: item.name,
@@ -361,9 +399,18 @@ class LocalReceiptRuleParser {
   /// normalizing spaces (`"75 000"` -> `75000`), currency suffixes (`đ`/`VNĐ`), and `.00` decimals.
   static List<int> parseVndAmounts(String text) {
     // Strip dates and times so they are never mistaken for amounts
-    var cleaned = text.replaceAll(RegExp(r'\b\d{1,2}[/:.-]\d{1,2}[/:.-]\d{2,4}\b'), ' ');
-    cleaned = cleaned.replaceAll(RegExp(r'\b\d{1,2}\s*:\s*\d{2}(?:\s*:\s*\d{2})?\b'), ' ');
-    cleaned = cleaned.replaceAll(RegExp(r'(vnđ|vnd|đ)', caseSensitive: false), ' ');
+    var cleaned = text.replaceAll(
+      RegExp(r'\b\d{1,2}[/:.-]\d{1,2}[/:.-]\d{2,4}\b'),
+      ' ',
+    );
+    cleaned = cleaned.replaceAll(
+      RegExp(r'\b\d{1,2}\s*:\s*\d{2}(?:\s*:\s*\d{2})?\b'),
+      ' ',
+    );
+    cleaned = cleaned.replaceAll(
+      RegExp(r'(vnđ|vnd|đ)', caseSensitive: false),
+      ' ',
+    );
 
     final matches = RegExp(
       r'(?<![0-9])(\d{1,3}(?:[., ]\d{3})+(?:[.,]00)?|\d{4,9}(?:[.,]00)?)(?![0-9])',
@@ -386,15 +433,13 @@ class LocalReceiptRuleParser {
   static String normalizeDisplayText(String raw) {
     return raw
         .replaceAll(RegExp(r'\s+'), ' ')
-        .replaceAllMapped(
-          RegExp(r'\s*([.,;:])\s*'),
-          (m) => '${m.group(1)!} ',
-        )
+        .replaceAllMapped(RegExp(r'\s*([.,;:])\s*'), (m) => '${m.group(1)!} ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
 
-  static String stripVietnameseAccents(String input) => VietnameseText.stripAccents(input);
+  static String stripVietnameseAccents(String input) =>
+      VietnameseText.stripAccents(input);
 }
 
 class _VisualRow {
@@ -404,7 +449,8 @@ class _VisualRow {
 
   double get yc => boxes.fold<double>(0.0, (s, b) => s + b.yc) / boxes.length;
   double get height => boxes.fold<double>(0.0, (m, b) => math.max(m, b.height));
-  String get joinedText => boxes.map((b) => b.text.trim()).where((s) => s.isNotEmpty).join(' ');
+  String get joinedText =>
+      boxes.map((b) => b.text.trim()).where((s) => s.isNotEmpty).join(' ');
 
   void add(LocalOcrBoxLine box) => boxes.add(box);
   void sortHorizontal() => boxes.sort((a, b) => a.xc.compareTo(b.xc));

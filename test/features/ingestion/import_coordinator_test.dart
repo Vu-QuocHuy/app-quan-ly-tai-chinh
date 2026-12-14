@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -125,17 +126,43 @@ void main() {
     expect(aiExtractor.classifyCalls, 0);
   });
 
-  test('importImage throws ExtractionException when local OCR is unavailable', () async {
-    final coordinator = _buildCoordinator(repository);
+  test('importImage reports an unsupported platform when local OCR is unavailable', () async {
+    for (final coordinator in [
+      _buildCoordinator(repository),
+      _buildCoordinator(repository, localOcrService: _UnsupportedLocalOnnxOcrService()),
+    ]) {
+      expect(coordinator.canImportImage, isFalse);
+      await expectLater(
+        coordinator.importImage(
+          bytes: Uint8List.fromList([1, 2, 3]),
+          fileName: 'receipt.jpg',
+          imagePath: '/tmp/receipt.jpg',
+        ),
+        throwsA(
+          isA<UnsupportedSourceException>().having(
+            (e) => e.message,
+            'message',
+            imageImportUnsupportedMessage,
+          ),
+        ),
+      );
+    }
+  });
 
-    await expectLater(
-      coordinator.importImage(
-        bytes: Uint8List.fromList([1, 2, 3]),
-        fileName: 'receipt.jpg',
-        imagePath: '/tmp/receipt.jpg',
-      ),
-      throwsA(isA<ExtractionException>()),
+  test('importImage stops at once when the cancel signal completes', () async {
+    final coordinator = _buildCoordinator(
+      repository,
+      localOcrService: _HangingLocalOnnxOcrService(),
     );
+    final cancel = Completer<void>();
+    final future = coordinator.importImage(
+      bytes: Uint8List.fromList([1, 2, 3]),
+      fileName: 'receipt.jpg',
+      imagePath: '/tmp/receipt.jpg',
+      cancelSignal: cancel.future,
+    );
+    cancel.complete();
+    await expectLater(future, throwsA(isA<RequestCancelledException>()));
   });
 
   test('H8: classifies merchant on device without calling cloud classify', () async {
@@ -244,7 +271,30 @@ class _FakeLocalOnnxOcrService extends LocalOnnxOcrService {
   bool get isSupported => true;
 
   @override
-  Future<LocalOcrResponse?> recognizeReceipt(Uint8List imageBytes) async {
+  Future<LocalOcrResponse?> recognizeReceipt(
+    Uint8List imageBytes, {
+    Future<void>? cancelSignal,
+  }) async {
     return _response;
   }
+}
+
+/// Never finishes on its own: only the cancel signal can end the call.
+class _HangingLocalOnnxOcrService extends LocalOnnxOcrService {
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<LocalOcrResponse?> recognizeReceipt(
+    Uint8List imageBytes, {
+    Future<void>? cancelSignal,
+  }) async {
+    await cancelSignal;
+    throw const RequestCancelledException();
+  }
+}
+
+class _UnsupportedLocalOnnxOcrService extends LocalOnnxOcrService {
+  @override
+  bool get isSupported => false;
 }

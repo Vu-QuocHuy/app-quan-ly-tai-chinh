@@ -1,4 +1,5 @@
 import '../../features/income/presentation/transaction_entry_sheet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -778,6 +779,10 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   Future<void> _importImageFile(XFile image) async {
+    if (!ref.read(importCoordinatorProvider).canImportImage) {
+      _showMessage(imageImportUnsupportedMessage, isError: true);
+      return;
+    }
     final imageLength = await image.length();
     if (imageLength <= 0 || imageLength > AppConstants.maxImportBytes) {
       _showMessage('Ảnh phải có kích thước từ 1 đến 15 MB.');
@@ -786,18 +791,6 @@ class _AppShellState extends ConsumerState<AppShell>
     final bytes = await image.readAsBytes();
     if (bytes.isEmpty || bytes.length > AppConstants.maxImportBytes) {
       _showMessage('Không thể đọc ảnh đã chọn.');
-      return;
-    }
-    if (kIsWeb) {
-      final coordinator = ref.read(importCoordinatorProvider);
-      await _runImportBatch(
-        fileNames: [image.name],
-        operation: (_) => coordinator.importImage(
-          bytes: bytes,
-          fileName: image.name,
-          imagePath: image.name,
-        ),
-      );
       return;
     }
     final pending = await _pendingImportStore.enqueue(
@@ -827,6 +820,7 @@ class _AppShellState extends ConsumerState<AppShell>
               bytes: bytes,
               fileName: item.fileName,
               imagePath: await _pendingImportStore.filePath(item),
+              cancelSignal: _importQueue.cancelSignal,
             )
           : await coordinator.importFile(
               bytes: bytes,
@@ -972,7 +966,7 @@ class _AppShellState extends ConsumerState<AppShell>
       context,
       title: 'Hủy xử lý hóa đơn?',
       message:
-          'Tệp đang xử lý sẽ hoàn tất trước khi dừng. Các tệp còn lại vẫn '
+          'Tệp đang xử lý sẽ dừng ngay và bị bỏ. Các tệp còn lại vẫn '
           'được giữ để tiếp tục sau.',
       confirmLabel: 'Hủy xử lý',
       cancelLabel: 'Tiếp tục xử lý',
@@ -980,7 +974,7 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     if (!confirmed || !mounted || !_isImporting) return;
     _importQueue.cancel();
-    _showMessage('Đang hủy sau khi hoàn tất file hiện tại…');
+    _showMessage('Đang hủy xử lý…');
   }
 
   Future<ImportQueueDecision> _openImportOutcome(ImportOutcome outcome) async {

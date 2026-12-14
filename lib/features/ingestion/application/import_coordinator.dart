@@ -33,6 +33,10 @@ class ImportOutcome {
   final String? sourceImageFileName;
 }
 
+/// Shown on platforms without the on-device receipt OCR (iOS, web).
+const imageImportUnsupportedMessage =
+    'Quét hóa đơn từ ảnh chưa được hỗ trợ trên nền tảng này. Hiện chỉ hỗ trợ Android.';
+
 class ImportCoordinator {
   ImportCoordinator({
     required InvoiceRepository repository,
@@ -109,14 +113,22 @@ class ImportCoordinator {
     return _complete(await _extractorRegistry.extract(input));
   }
 
+  /// Whether receipt images can be read on this device (Android only).
+  bool get canImportImage => _localOcrService?.isSupported ?? false;
+
   /// Image receipts are read only by the on-device OCR: the image never leaves
   /// the phone. Uncertain fields keep a lower evidence confidence so the review
-  /// screen asks the user to check them.
+  /// screen asks the user to check them. Completing [cancelSignal] stops the
+  /// OCR at once and throws [RequestCancelledException].
   Future<ImportOutcome> importImage({
     required Uint8List bytes,
     required String fileName,
     required String imagePath,
+    Future<void>? cancelSignal,
   }) async {
+    if (!canImportImage) {
+      throw const UnsupportedSourceException(imageImportUnsupportedMessage);
+    }
     _validateSize(bytes);
     final input = ExtractionInput(
       bytes: bytes,
@@ -124,7 +136,7 @@ class ImportCoordinator {
       sourceType: InvoiceSourceType.imageOcr,
       localPath: imagePath,
     );
-    final extracted = await _tryExtractImageLocally(input);
+    final extracted = await _tryExtractImageLocally(input, cancelSignal);
     if (extracted == null) {
       throw const ExtractionException(
         'Không đọc được hóa đơn trên thiết bị. Bạn có thể chụp lại rõ hơn hoặc nhập thủ công.',
@@ -248,10 +260,14 @@ class ImportCoordinator {
   /// Returns null when the engine is unavailable or found no text.
   Future<ExtractionResult?> _tryExtractImageLocally(
     ExtractionInput input,
+    Future<void>? cancelSignal,
   ) async {
     final service = _localOcrService;
     if (service == null || !service.isSupported) return null;
-    final ocr = await service.recognizeReceipt(input.bytes);
+    final ocr = await service.recognizeReceipt(
+      input.bytes,
+      cancelSignal: cancelSignal,
+    );
     if (ocr == null || ocr.lines.isEmpty) return null;
     return _localReceiptParser.parse(ocr: ocr, input: input);
   }

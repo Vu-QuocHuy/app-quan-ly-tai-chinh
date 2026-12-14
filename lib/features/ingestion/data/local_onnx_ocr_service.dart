@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import '../../../core/errors/app_exception.dart';
 
 @immutable
 class LocalOcrBoxLine {
@@ -107,19 +111,50 @@ class LocalOnnxOcrService {
   bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  Future<LocalOcrResponse?> recognizeReceipt(Uint8List imageBytes) async {
+  /// Runs the native OCR. When [cancelSignal] completes first, the native
+  /// engine is told to stop and [RequestCancelledException] is thrown at once,
+  /// without waiting for the in-flight inference.
+  Future<LocalOcrResponse?> recognizeReceipt(
+    Uint8List imageBytes, {
+    Future<void>? cancelSignal,
+  }) async {
     if (!isSupported || imageBytes.isEmpty) return null;
     try {
-      final raw = await _channel.invokeMethod<Object?>(
+      final call = _channel.invokeMethod<Object?>(
         'recognizeReceipt',
         <String, Object?>{'bytes': imageBytes},
       );
+      Object? raw;
+      if (cancelSignal == null) {
+        raw = await call;
+      } else {
+        final cancelled = Object();
+        raw = await Future.any<Object?>([
+          call,
+          cancelSignal.then((_) => cancelled),
+        ]);
+        if (identical(raw, cancelled)) {
+          // The late native result or error is irrelevant now.
+          call.ignore();
+          unawaited(_cancelNative());
+          throw const RequestCancelledException();
+        }
+      }
       if (raw is! Map<Object?, Object?>) return null;
       return LocalOcrResponse.fromMap(raw);
     } on MissingPluginException {
       return null;
-    } on PlatformException {
+    } on PlatformException catch (error) {
+      if (error.code == 'cancelled') throw const RequestCancelledException();
       return null;
+    }
+  }
+
+  Future<void> _cancelNative() async {
+    try {
+      await _channel.invokeMethod<void>('cancelRecognize');
+    } on Object {
+      // Best effort: the Dart side already stopped waiting.
     }
   }
 }

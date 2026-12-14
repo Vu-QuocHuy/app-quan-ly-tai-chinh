@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoadon_insight/features/ingestion/data/local_onnx_ocr_service.dart';
 import 'package:hoadon_insight/features/ingestion/domain/extraction.dart';
+import 'package:hoadon_insight/features/ingestion/domain/invoice_validator.dart';
 import 'package:hoadon_insight/features/ingestion/domain/local_receipt_rule_parser.dart';
 import 'package:hoadon_insight/features/ingestion/domain/receipt_field_extractor.dart';
 import 'package:hoadon_insight/features/invoices/domain/invoice_models.dart';
@@ -223,6 +224,39 @@ void main() {
       // cash 100.000 - change 5.000 = 95.000 and sum of internal lines 50.000 + 45.000 = 95.000
       expect(fields.totalEvidence, contains('khách đưa'));
       expect(fields.totalEvidence, contains('các dòng hàng'));
+    });
+  });
+
+  group('date and address evidence', () {
+    const lines = [
+      LocalOcrBoxLine(text: 'BÁCH HÓA XANH', confidence: 0.99, x1: 180, y1: 60, x2: 520, y2: 95),
+      LocalOcrBoxLine(text: 'TỔNG TIỀN', confidence: 0.99, x1: 40, y1: 640, x2: 360, y2: 675),
+      LocalOcrBoxLine(text: '120.000', confidence: 0.99, x1: 560, y1: 642, x2: 700, y2: 676),
+    ];
+    const ocr = LocalOcrResponse(
+      imageWidth: 768,
+      imageHeight: 1024,
+      detMs: 1,
+      recMs: 1,
+      totalMs: 2,
+      modelName: 'test',
+      lines: lines,
+    );
+
+    test('a missing date is flagged under the validator date field name', () {
+      final result = parser.parse(ocr: ocr, input: makeInput());
+
+      expect(result.invoice.issuedAt, isNull);
+      final date = result.invoice.evidence.where(
+        (e) => e.fieldName == InvoiceValidator.dateFieldName,
+      );
+      expect(date, hasLength(1));
+      expect(date.single.confidence, lessThan(0.75));
+      expect(date.single.normalizedValue, isNotEmpty);
+      expect(
+        result.invoice.evidence.any((e) => e.fieldName == 'issuedAt'),
+        isFalse,
+      );
     });
   });
 }

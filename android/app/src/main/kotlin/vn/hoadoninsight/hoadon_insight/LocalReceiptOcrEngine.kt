@@ -11,6 +11,8 @@ import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.FloatBuffer
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.text.Normalizer
 import kotlin.math.exp
 import kotlin.math.max
@@ -63,6 +65,8 @@ class LocalReceiptOcrEngine(private val context: Context) {
             "!\"#\$%&'()*+,-./:;<=>?@[\\]^_`{|}~ "
 
         private const val DET_LIMIT_SIDE = 960
+        // Detection runs at DET_LIMIT_SIDE; the extra headroom keeps small text legible for recognition crops.
+        private const val DECODE_MAX_SIDE = DET_LIMIT_SIDE * 2
         private const val DET_THRESH = 0.30f
         private const val DET_BOX_THRESH = 0.45f
         private const val DET_MIN_PIXELS = 12
@@ -84,6 +88,13 @@ class LocalReceiptOcrEngine(private val context: Context) {
     @Volatile private var recSession: OrtSession? = null
     private val kieEngine = LocalReceiptKieEngine(context)
     private val initLock = Any()
+    @Volatile private var closed = false
+    // Cancel flag of the request being processed (requests run one at a time).
+    @Volatile private var activeCancel: AtomicBoolean? = null
+
+    private fun checkCancelled() {
+        if (closed || activeCancel?.get() == true) throw CancellationException("OCR cancelled")
+    }
 
     private fun ensureInitialized() {
         if (detSession != null && recSession != null) return
@@ -121,8 +132,19 @@ class LocalReceiptOcrEngine(private val context: Context) {
         return outFile
     }
 
-    fun recognizeReceipt(imageBytes: ByteArray): LocalOcrResult {
+    fun recognizeReceipt(imageBytes: ByteArray, cancelFlag: AtomicBoolean? = null): LocalOcrResult {
+        activeCancel = cancelFlag
+        try {
+            return recognizeReceiptInternal(imageBytes)
+        } finally {
+            activeCancel = null
+        }
+    }
+
+    private fun recognizeReceiptInternal(imageBytes: ByteArray): LocalOcrResult {
+        checkCancelled()
         ensureInitialized()
+        checkCancelled()
         val bitmap = decodeUprightBitmap(imageBytes)
             ?: throw IllegalArgumentException("Không thể giải mã ảnh hóa đơn.")
         var working = bitmap
@@ -131,6 +153,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
             var recNanos = 0L
 
             val t0 = System.nanoTime()
+            checkCancelled()
             var boxes = runDetection(working)
             detNanos += System.nanoTime() - t0
 
@@ -163,6 +186,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
                 }
             }
 
+            checkCancelled()
             if (lines == null) {
                 val t3 = System.nanoTime()
                 lines = recognizeBoxes(working, boxes).first
@@ -171,6 +195,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
 
             var finalLines = lines
             var kieMs = 0L
+            checkCancelled()
             if (finalLines.isNotEmpty()) {
                 try {
                     val (annotated, ms) = kieEngine.annotate(working.width, working.height, finalLines)
@@ -202,6 +227,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
         val lines = ArrayList<OcrLineResult>(boxes.size)
         val perBox = ArrayList<BoxRecognition>(boxes.size)
         for (box in boxes) {
+            checkCancelled()
             val x1 = box[0].coerceIn(0, bitmap.width - 1)
             val y1 = box[1].coerceIn(0, bitmap.height - 1)
             val x2 = box[2].coerceIn(x1 + 1, bitmap.width)
@@ -286,6 +312,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
     private fun scoreOrientation(bitmap: Bitmap, boxes: List<IntArray>, degrees: Int): Double {
         val results = ArrayList<BoxRecognition>()
         for (index in longestBoxIndices(boxes, degrees == 90 || degrees == 270)) {
+            checkCancelled()
             val box = boxes[index]
             val x1 = box[0].coerceIn(0, bitmap.width - 1)
             val y1 = box[1].coerceIn(0, bitmap.height - 1)
@@ -305,7 +332,14 @@ class LocalReceiptOcrEngine(private val context: Context) {
     }
 
     private fun decodeUprightBitmap(bytes: ByteArray): Bitmap? {
-        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        // Read the size first and decode a downsampled copy: a 12-50 MP photo is 50-200 MB as ARGB.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(max(bounds.outWidth, bounds.outHeight))
+        }
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
         val orientation = try {
             ExifInterface(ByteArrayInputStream(bytes))
                 .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
@@ -325,8 +359,15 @@ class LocalReceiptOcrEngine(private val context: Context) {
         return rotated
     }
 
+    /** Largest power-of-two divisor that keeps the long side at or above [DECODE_MAX_SIDE]. */
+    private fun sampleSizeFor(longSide: Int): Int {
+        var sample = 1
+        while (longSide / (sample * 2) >= DECODE_MAX_SIDE) sample *= 2
+        return sample
+    }
+
     private fun runDetection(bitmap: Bitmap): List<IntArray> {
-        val session = detSession!!
+        val session = detSession ?: throw CancellationException("OCR engine closed")
         val oh = bitmap.height
         val ow = bitmap.width
         val maxSide = max(oh, ow)
@@ -467,7 +508,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
     }
 
     private fun runRecognition(crop: Bitmap): Pair<String, Double> {
-        val session = recSession!!
+        val session = recSession ?: throw CancellationException("OCR engine closed")
         val ratio = crop.width.toFloat() / max(crop.height, 1).toFloat()
         val rawW = (REC_HEIGHT * ratio).roundToInt()
         val targetW = (((rawW + 3) / 4) * 4).coerceIn(REC_MIN_WIDTH, REC_MAX_WIDTH)
@@ -555,6 +596,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
     }
 
     fun close() {
+        closed = true
         detSession?.close()
         recSession?.close()
         kieEngine.close()
