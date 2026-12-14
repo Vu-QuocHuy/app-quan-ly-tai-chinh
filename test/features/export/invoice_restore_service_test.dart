@@ -20,7 +20,6 @@ void main() {
     sourceHash: 'restore-hash',
     status: InvoiceStatus.confirmed,
     categoryId: 'unknown-category',
-    sellerAddress: '12 Lê Lợi, Quận 1',
     notes: 'Ghi chú cần giữ',
     tags: const ['công việc', 'Q3'],
     createdAt: DateTime(2026, 8, 30),
@@ -47,7 +46,6 @@ void main() {
     expect(preview.invoices.single.categoryId, 'other');
     expect(preview.invoices.single.notes, 'Ghi chú cần giữ');
     expect(preview.invoices.single.discountMinor, 5000);
-    expect(preview.invoices.single.sellerAddress, '12 Lê Lợi, Quận 1');
     expect(preview.invoices.single.tags, ['công việc', 'Q3']);
     expect(preview.invoices.single.lines.single.id, 'line-restore');
   });
@@ -66,22 +64,6 @@ void main() {
       fileName: 'legacy-backup.json',
     );
     expect(preview.invoices.single.discountMinor, 0);
-  });
-
-  test('restores older exports without a seller address as null', () {
-    final payload =
-        jsonDecode(InvoiceExportFormatter.toJson([invoice]))
-              as Map<String, dynamic>
-          ..remove('checksumSha256');
-    ((payload['invoices'] as List).single as Map<String, dynamic>).remove(
-      'sellerAddress',
-    );
-
-    final preview = InvoiceRestoreParser.parse(
-      jsonEncode(payload),
-      fileName: 'legacy-backup.json',
-    );
-    expect(preview.invoices.single.sellerAddress, isNull);
   });
 
   test('maps unknown line categories to other during restore', () {

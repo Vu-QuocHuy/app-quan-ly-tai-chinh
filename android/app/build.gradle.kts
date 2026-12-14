@@ -124,8 +124,6 @@ tasks.configureEach {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
-    implementation("androidx.exifinterface:exifinterface:1.3.7")
 }
 
 flutter {

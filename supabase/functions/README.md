@@ -5,33 +5,35 @@
 - `chat`: model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`) trả lời câu hỏi từ facts được whitelist.
 - `draft_transaction`: trích xuất bản nháp thu/chi từ tin nhắn; không ghi dữ liệu cho tới khi người dùng xác nhận trong app.
 - `transcribe`: chuyển WAV tiếng Việt thành văn bản qua 9router STT.
-- `extract`: chỉ nhận `text` (OCR text của PDF/văn bản) và trả hóa đơn có cấu trúc qua Gemini `gemini-3.6-flash`. Request có `imageBase64`/`mimeType` bị từ chối `400 IMAGE_OCR_REMOVED`.
+- `extract`: chuyển OCR text thành hóa đơn có cấu trúc; job ảnh do `ai-worker` phân tích bằng Gemini `gemini-3.6-flash`.
 - `classify`: phân loại merchant bằng bộ rule nhẹ.
-
-Ảnh hóa đơn chỉ được đọc bằng model ONNX trên thiết bị; backend không còn nhận
-hay lưu ảnh hóa đơn. Các action job `extract_submit`, `extract_status`,
-`extract_cancel`, `extract_retry` đã bị gỡ và trả `400 UNKNOWN_ACTION`.
+- `extract_submit`, `extract_status`, `extract_cancel`, `extract_retry`: quản lý job trích xuất bất đồng bộ.
 
 `delete-account` xác minh JWT, xóa các tệp theo thư mục user trong các bucket
 private rồi xóa tài khoản Auth bằng `SUPABASE_SERVICE_ROLE_KEY` của môi trường
 Edge Function. Secret này không được đưa vào app hoặc Git.
 
-`ai-worker` là worker bảo trì nội bộ, không còn xử lý job trích xuất. Worker
-không dùng JWT của người dùng; endpoint chỉ nhận `X-Worker-Secret` và được
-`.github/workflows/ai-worker.yml` gọi định kỳ. Worker dùng service role để dọn dữ
-liệu vận hành theo thời hạn lưu trữ: metrics AI (30 ngày), metrics sync (30
-ngày), cost usage (400 ngày), report lỗi client và sự kiện AI client (30 ngày).
-`cleanup_ai_extraction_inputs`/`cleanup_ai_extraction_jobs` được giữ tạm để xóa
-nốt input và job cũ còn lại của luồng cloud đã gỡ; các lệnh này bỏ qua lỗi nên
-không ảnh hưởng nếu migration dọn dẹp sau này xóa bảng/RPC tương ứng.
+`ai-worker` là worker nội bộ cho hàng đợi trích xuất bất đồng bộ. Worker không
+dùng JWT của người dùng; endpoint chỉ nhận `X-Worker-Secret` và phải được gọi
+bởi scheduler/worker server tin cậy. Worker dùng service role để claim job
+atomically, retry tối đa 3 lần, chuyển lỗi cuối vào trạng thái `failed`; input
+thành công bị xóa ngay, input lỗi giữ tối đa 7 ngày để replay trước khi bị dọn,
+input cancel giữ tối đa 1 ngày để cleanup orphan rồi được dọn tự động. Job hết
+hạn không thể retry.
+Cleanup chỉ xóa đường dẫn input khỏi DB sau khi Storage xác nhận đã xóa hoặc
+object không còn tồn tại; lỗi mạng sẽ được thử lại ở lần cleanup kế tiếp.
+Worker cũng dọn metrics AI quá 30 ngày theo từng batch để giới hạn dữ liệu vận
+hành lưu trữ lâu dài.
+Kết quả và metadata của job terminal cũng được worker dọn sau 30 ngày theo batch
+tối đa 500 bản; job chỉ được xóa sau khi input path đã được cleanup thành công.
 
 `health` là endpoint GET/HEAD công khai, chỉ trả trạng thái sống tối giản và
 không kiểm tra hay tiết lộ secret. Khi đặt `HEALTHCHECK_SECRET` tối thiểu 32 ký
 tự, thêm `?check=readiness` cùng header `X-Health-Secret` để kiểm tra migration
-metrics, cấu hình 9router (key và HTTPS URL), worker secret và Supabase anon
-key; readiness cũng kiểm tra sync metrics, feature flags, cost budget/usage, hai
-private Storage bucket (`receipt-images`, `invoice-backups`) và telemetry lỗi
-client; readiness production bắt buộc
+metrics, bucket `ai-inputs`, cấu hình 9router (key và HTTPS URL), worker secret
+và Supabase anon key;
+readiness cũng kiểm tra bảng job AI, sync metrics, feature flags, cost budget/usage,
+ba private Storage bucket và telemetry lỗi client; readiness production bắt buộc
 bật origin allowlist cho AI và xóa tài khoản kèm danh sách origin không rỗng.
 Readiness không trả secret. Workflow production luôn gọi readiness và sẽ fail
 nếu GitHub Secret này chưa được cấu hình.
@@ -62,9 +64,7 @@ Không ghi API key vào file hoặc Git:
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
 supabase secrets set NINER_ROUTER_API_KEY=your_9router_key
-supabase secrets set NINER_ROUTER_BASE_URL=https://finmi.ddns.net/v1
-supabase secrets set NINER_ROUTER_ALLOWED_HOSTS=finmi.ddns.net
-supabase secrets set AI_FLAG_ENVIRONMENT=production  # dev/staging cho project thử nghiệm
+supabase secrets set NINER_ROUTER_BASE_URL=https://your-9router-host/v1
 supabase secrets set GEMINI_API_KEY=your_gemini_api_key
 supabase secrets set AI_WORKER_SECRET=at-least-32-random-characters
 supabase secrets set HEALTHCHECK_SECRET=another-at-least-32-random-characters
@@ -83,7 +83,7 @@ bị từ chối.
 
 `verify_jwt = true` được khai báo trong `supabase/config.toml`, vì vậy app phải
 đăng nhập Supabase mới gọi được AI online và mở các route dữ liệu khi cloud đã
-cấu hình. Bản build không có cloud vẫn giữ OCR trên máy và SQLite; các tính năng AI
+cấu hình. Bản build không có cloud vẫn giữ OCR ML Kit và SQLite; các tính năng AI
 cần kết nối Supabase.
 
 Giới hạn mặc định là 30 yêu cầu AI mỗi user mỗi phút. Sau khi deploy migration,
@@ -97,11 +97,16 @@ còn `AI_ALLOWED_ORIGINS` nhận danh sách origin web phân tách bằng dấu 
 khóa CORS theo domain production. Đặt `AI_REQUIRE_ORIGIN_ALLOWLIST=true` ở
 production để fail-closed nếu allowlist bị bỏ quên; request mobile không có
 `Origin` vẫn được phép.
+Job `extract_submit` cũng tiêu thụ quota atomically trong database, nên không thể
+né giới hạn bằng cách gọi RPC trực tiếp thay vì đi qua Edge Function.
+Retry job cũng tiêu thụ quota ngay trong RPC và giữ giới hạn riêng mặc định 30
+lượt/phút, 500 lượt/ngày.
 Các action online dùng thêm cost units để phản ánh chi phí tương đối:
 `classify=1`, `chat=2`, `draft_transaction=2`, `extract=5`, `transcribe=1`. Mặc định mỗi user được tối đa 1.000
 units/ngày và 10.000 units/tháng; có thể đổi mặc định bằng
 giá trị server-side trong migration, hoặc override riêng user bằng quyền
-quản trị trong bảng private `ai_cost_budgets`.
+quản trị trong bảng private `ai_cost_budgets`. Async submit/retry áp dụng
+cost budget ngay trong RPC để không thể bypass bằng gọi RPC trực tiếp.
 Các Edge Function log chỉ ghi action, mã lỗi, trạng thái và thời gian xử lý;
 không ghi câu hỏi, token, ảnh hoặc dữ liệu hóa đơn.
 
@@ -125,6 +130,8 @@ ngày/tháng, không chứa user ID và chỉ cấp cho `service_role`.
 View `sync_request_slo_daily` tổng hợp push/pull theo aggregate, còn bảng
 `sync_request_metrics` chỉ giữ trạng thái, latency và batch size. Cả bảng và
 view đều private; worker dọn metrics sync sau 30 ngày và cost usage sau 400 ngày.
+Input AI hết hạn được chọn tối đa 20 bản mỗi lượt để tránh worker bị quá thời
+gian khi backlog tăng; các bản còn lại sẽ được xử lý ở lượt scheduler tiếp theo.
 
 Migration `20260918090000_client_error_monitoring.sql` nhận report lỗi fatal đã
 redact từ app qua RPC `record_client_error`; migration `20260918130000` lặp lại
@@ -195,6 +202,6 @@ supabase functions serve ai-api
 
 Lệnh local cần Docker theo yêu cầu của Supabase CLI. Gửi yêu cầu bằng phiên đăng
 nhập Supabase như khi chạy ứng dụng. Khi test local, đặt `NINER_ROUTER_API_KEY`
-và `NINER_ROUTER_BASE_URL` cho `ai-api`, cùng `GEMINI_API_KEY` cho `extract` (OCR text) và failover của chat.
-Chat dùng model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`); `extract`
-OCR text dùng `gemini-3.6-flash`. Không commit `.env`.
+và `NINER_ROUTER_BASE_URL` cho `ai-api`, cùng `GEMINI_API_KEY` cho `ai-worker`.
+Chat dùng model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`); OCR ảnh
+dùng `gemini-3.6-flash`. Không commit `.env`.

@@ -1,5 +1,4 @@
 import '../../features/income/presentation/transaction_entry_sheet.dart';
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -15,7 +14,6 @@ import '../../core/config/feature_flags.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/providers/app_providers.dart';
-import '../../features/ai_lab/application/ai_lab_import_hook.dart';
 import '../../features/ingestion/application/import_coordinator.dart';
 import '../../features/ingestion/application/import_queue.dart';
 import '../../features/ingestion/data/pending_import_store.dart';
@@ -257,14 +255,6 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   Widget build(BuildContext context) {
-    if (kDebugMode) {
-      // AI Lab sample receipts go through the same path as a picked image.
-      ref.listen<XFile?>(aiLabImportRequestProvider, (_, image) {
-        if (image == null) return;
-        ref.read(aiLabImportRequestProvider.notifier).state = null;
-        unawaited(_importImageFile(image));
-      });
-    }
     final signedInUser = ref.watch(authUserProvider).valueOrNull;
     final userId =
         signedInUser?.id ??
@@ -685,7 +675,7 @@ class _AppShellState extends ConsumerState<AppShell>
             receipt ? '/qr-payment?tab=receipt' : '/qr-payment',
             extra: (XFile image, Future<void> abortSignal) {
               unawaited(abortSignal.then((_) => _importQueue.cancel()));
-              return _importImageFile(image);
+              return _importImageFile(image, abortSignal: abortSignal);
             },
           );
         }
@@ -778,11 +768,10 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
-  Future<void> _importImageFile(XFile image) async {
-    if (!ref.read(importCoordinatorProvider).canImportImage) {
-      _showMessage(imageImportUnsupportedMessage, isError: true);
-      return;
-    }
+  Future<void> _importImageFile(
+    XFile image, {
+    required Future<void> abortSignal,
+  }) async {
     final imageLength = await image.length();
     if (imageLength <= 0 || imageLength > AppConstants.maxImportBytes) {
       _showMessage('Ảnh phải có kích thước từ 1 đến 15 MB.');
@@ -793,6 +782,19 @@ class _AppShellState extends ConsumerState<AppShell>
       _showMessage('Không thể đọc ảnh đã chọn.');
       return;
     }
+    if (kIsWeb) {
+      final coordinator = ref.read(importCoordinatorProvider);
+      await _runImportBatch(
+        fileNames: [image.name],
+        operation: (_) => coordinator.importImage(
+          bytes: bytes,
+          fileName: image.name,
+          imagePath: image.name,
+          abortSignal: abortSignal,
+        ),
+      );
+      return;
+    }
     final pending = await _pendingImportStore.enqueue(
       bytes: bytes,
       fileName: image.name,
@@ -801,13 +803,17 @@ class _AppShellState extends ConsumerState<AppShell>
     await ref.read(importJobStoreProvider).ensureQueued(pending);
     await _runImportBatch(
       fileNames: [pending.fileName],
-      operation: (_) => _processPendingImport(pending),
+      operation: (_) =>
+          _processPendingImport(pending, abortSignal: abortSignal),
       onCompleted: (_) => _completePendingImport(pending),
       onDeferred: (_) => _deferPendingImport(pending),
     );
   }
 
-  Future<ImportOutcome> _processPendingImport(PendingImport item) async {
+  Future<ImportOutcome> _processPendingImport(
+    PendingImport item, {
+    Future<void>? abortSignal,
+  }) async {
     final jobs = ref.read(importJobStoreProvider);
     if (!await jobs.markRunning(item.id)) {
       throw StateError('Tác vụ chưa đến thời điểm thử lại.');
@@ -820,7 +826,7 @@ class _AppShellState extends ConsumerState<AppShell>
               bytes: bytes,
               fileName: item.fileName,
               imagePath: await _pendingImportStore.filePath(item),
-              cancelSignal: _importQueue.cancelSignal,
+              abortSignal: abortSignal,
             )
           : await coordinator.importFile(
               bytes: bytes,
@@ -966,7 +972,7 @@ class _AppShellState extends ConsumerState<AppShell>
       context,
       title: 'Hủy xử lý hóa đơn?',
       message:
-          'Tệp đang xử lý sẽ dừng ngay và bị bỏ. Các tệp còn lại vẫn '
+          'Tệp đang xử lý sẽ hoàn tất trước khi dừng. Các tệp còn lại vẫn '
           'được giữ để tiếp tục sau.',
       confirmLabel: 'Hủy xử lý',
       cancelLabel: 'Tiếp tục xử lý',
@@ -974,7 +980,7 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     if (!confirmed || !mounted || !_isImporting) return;
     _importQueue.cancel();
-    _showMessage('Đang hủy xử lý…');
+    _showMessage('Đang hủy sau khi hoàn tất file hiện tại…');
   }
 
   Future<ImportQueueDecision> _openImportOutcome(ImportOutcome outcome) async {

@@ -5,28 +5,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.util.concurrent.CancellationException
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : FlutterActivity() {
-    private val ocrExecutor = Executors.newSingleThreadExecutor()
-    private val sttExecutor = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
-    // Engines are created and used only on their executor thread; onDestroy closes them
-    // after the running task has finished (see onDestroy).
-    @Volatile private var localOcrEngine: LocalReceiptOcrEngine? = null
-    @Volatile private var localSttEngine: LocalSpeechToTextEngine? = null
-    // Cancel flag of the most recent OCR request; `cancelRecognize` flips it.
-    private val ocrCancel = AtomicReference<AtomicBoolean?>(null)
-
     private val bankPackages = mapOf(
         "mb" to "com.mbmobile",
         "icb" to "com.vietinbank.ipay",
@@ -39,104 +22,6 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/local_ocr")
-            .setMethodCallHandler { call, result ->
-                if (call.method == "cancelRecognize") {
-                    ocrCancel.get()?.set(true)
-                    result.success(null)
-                    return@setMethodCallHandler
-                }
-                if (call.method != "recognizeReceipt") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
-                }
-                val bytes = call.argument<ByteArray>("bytes")
-                if (bytes == null || bytes.isEmpty()) {
-                    result.error("invalid_args", "Missing receipt image bytes", null)
-                    return@setMethodCallHandler
-                }
-                val cancelFlag = AtomicBoolean(false)
-                ocrCancel.set(cancelFlag)
-                ocrExecutor.execute {
-                    try {
-                        val engine = localOcrEngine ?: LocalReceiptOcrEngine(applicationContext).also {
-                            localOcrEngine = it
-                        }
-                        val ocr = engine.recognizeReceipt(bytes, cancelFlag)
-                        val payload = mapOf(
-                            "imageWidth" to ocr.imageWidth,
-                            "imageHeight" to ocr.imageHeight,
-                            "rotation" to ocr.rotation,
-                            "detMs" to ocr.detMs,
-                            "recMs" to ocr.recMs,
-                            "kieMs" to ocr.kieMs,
-                            "totalMs" to (ocr.detMs + ocr.recMs + ocr.kieMs),
-                            "modelName" to ocr.modelName,
-                            "lines" to ocr.lines.map { line ->
-                                buildMap<String, Any?> {
-                                    put("text", line.text)
-                                    put("confidence", line.confidence)
-                                    put("x1", line.x1)
-                                    put("y1", line.y1)
-                                    put("x2", line.x2)
-                                    put("y2", line.y2)
-                                    if (line.kieProbs != null) {
-                                        put("kieProbs", line.kieProbs)
-                                    }
-                                }
-                            },
-                        )
-                        mainHandler.post { result.success(payload) }
-                    } catch (e: CancellationException) {
-                        mainHandler.post { result.error("cancelled", "OCR cancelled", null) }
-                    } catch (e: OutOfMemoryError) {
-                        mainHandler.post {
-                            result.error("image_too_large", "Ảnh quá lớn để xử lý trên thiết bị này", null)
-                        }
-                    } catch (e: Throwable) {
-                        mainHandler.post {
-                            result.error("local_ocr_failed", e.message ?: "Local OCR error", null)
-                        }
-                    }
-                }
-            }
-
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/local_stt")
-            .setMethodCallHandler { call, result ->
-                if (call.method != "transcribeWav") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
-                }
-                val bytes = call.argument<ByteArray>("bytes")
-                val locale = call.argument<String>("locale") ?: "vi-VN"
-                if (bytes == null || bytes.isEmpty()) {
-                    result.error("invalid_args", "Missing WAV audio bytes", null)
-                    return@setMethodCallHandler
-                }
-                sttExecutor.execute {
-                    try {
-                        val engine = localSttEngine ?: LocalSpeechToTextEngine(applicationContext).also {
-                            localSttEngine = it
-                        }
-                        val stt = engine.transcribeWav(bytes, locale)
-                        val payload = mapOf(
-                            "text" to stt.text,
-                            "audioMs" to stt.audioMs,
-                            "vadMs" to stt.vadMs,
-                            "encodeMs" to stt.encodeMs,
-                            "decodeMs" to stt.decodeMs,
-                            "totalMs" to stt.totalMs,
-                            "modelName" to stt.modelName,
-                        )
-                        mainHandler.post { result.success(payload) }
-                    } catch (e: Throwable) {
-                        mainHandler.post {
-                            result.error("local_stt_failed", e.message ?: "Local STT error", null)
-                        }
-                    }
-                }
-            }
-
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/bank_apps")
             .setMethodCallHandler { call, result ->
                 if (call.method == "openBankApp") {
@@ -227,26 +112,5 @@ class MainActivity : FlutterActivity() {
                 }.keys.toList()
                 result.success(installed)
             }
-    }
-
-    override fun onDestroy() {
-        ocrCancel.get()?.set(true)
-        // Interrupt queued work, then close the ONNX sessions only once the task that may be
-        // using them has finished; closing under a running inference crashes natively.
-        ocrExecutor.shutdownNow()
-        sttExecutor.shutdownNow()
-        val ocrEngine = localOcrEngine
-        val sttEngine = localSttEngine
-        localOcrEngine = null
-        localSttEngine = null
-        if (ocrEngine != null || sttEngine != null) {
-            Thread {
-                ocrExecutor.awaitTermination(10, TimeUnit.SECONDS)
-                sttExecutor.awaitTermination(10, TimeUnit.SECONDS)
-                ocrEngine?.close()
-                sttEngine?.close()
-            }.apply { isDaemon = true }.start()
-        }
-        super.onDestroy()
     }
 }

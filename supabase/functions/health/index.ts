@@ -1,5 +1,3 @@
-import {parseAllowedHosts, validateNinerRouterBaseUrl} from "../_shared/ai_platform.ts";
-
 const headers = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
@@ -39,6 +37,8 @@ async function readiness(request: Request): Promise<Response> {
     workerSecret: (Deno.env.get("AI_WORKER_SECRET")?.trim().length ?? 0) >= 32,
     aiOriginAllowlist: originAllowlistEnforced("AI_REQUIRE_ORIGIN_ALLOWLIST", "AI_ALLOWED_ORIGINS"),
     deleteAccountOriginAllowlist: originAllowlistEnforced("DELETE_ACCOUNT_REQUIRE_ORIGIN_ALLOWLIST", "DELETE_ACCOUNT_ALLOWED_ORIGINS"),
+    aiExtractionJobs: false,
+    aiInputBucket: false,
     receiptImageBucket: false,
     invoiceBackupBucket: false,
     aiCostBudget: false,
@@ -54,12 +54,20 @@ async function readiness(request: Request): Promise<Response> {
       `${supabaseUrl}/rest/v1/ai_request_metrics?select=id&limit=1`,
       serviceRoleKey,
     );
+    checks.aiInputBucket = await probe(
+      `${supabaseUrl}/storage/v1/bucket/ai-inputs`,
+      serviceRoleKey,
+    );
     checks.receiptImageBucket = await probe(
       `${supabaseUrl}/storage/v1/bucket/receipt-images`,
       serviceRoleKey,
     );
     checks.invoiceBackupBucket = await probe(
       `${supabaseUrl}/storage/v1/bucket/invoice-backups`,
+      serviceRoleKey,
+    );
+    checks.aiExtractionJobs = await probe(
+      `${supabaseUrl}/rest/v1/ai_extraction_jobs?select=id&limit=1`,
       serviceRoleKey,
     );
     checks.aiCostBudget = await probe(
@@ -105,8 +113,8 @@ function aiProviderConfigured(): boolean {
   const value = Deno.env.get("NINER_ROUTER_BASE_URL")?.trim();
   if (!key || !value) return false;
   try {
-    validateNinerRouterBaseUrl(value, parseAllowedHosts(Deno.env.get("NINER_ROUTER_ALLOWED_HOSTS"), "finmi.ddns.net"));
-    return true;
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
   } catch {
     return false;
   }

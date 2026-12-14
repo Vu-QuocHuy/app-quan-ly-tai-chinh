@@ -84,7 +84,6 @@ void main() {
     final columnNames = invoiceColumns.map((row) => row.read<String>('name'));
     expect(columnNames, isNot(contains('seller_tax_code')));
     expect(columnNames, isNot(contains('invoice_number')));
-    expect(columnNames, contains('seller_address'));
     expect(
       indexes.map((row) => row.read<String>('name')),
       containsAll([
@@ -130,50 +129,6 @@ void main() {
       }
     },
   );
-
-  test('adds a nullable seller address to v14 invoices', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'invoice-address-migration-',
-    );
-    final file = File('${directory.path}/database.sqlite');
-    AppDatabase? database;
-    try {
-      database = AppDatabase(NativeDatabase(file));
-      await database.customStatement('''
-        INSERT INTO invoices (
-          id, seller_name, currency_code, source_type, status,
-          search_text, created_at, updated_at
-        ) VALUES ('existing', 'Corner Shop', 'VND', 'manual', 'confirmed',
-          'corner shop', 1788048000000, 1788048000000)
-      ''');
-      // Dựng lại DB đúng như schema v14: chưa có cột seller_address.
-      await database.customStatement(
-        'ALTER TABLE invoices DROP COLUMN seller_address',
-      );
-      await database.customStatement('PRAGMA user_version = 14');
-      await database.close();
-
-      database = AppDatabase(NativeDatabase(file));
-      final columns =
-          (await database.customSelect('PRAGMA table_info(invoices)').get())
-              .map((row) => row.read<String>('name'));
-      expect(columns, contains('seller_address'));
-      final row = await database
-          .customSelect(
-            "SELECT seller_name, seller_address FROM invoices "
-            "WHERE id = 'existing'",
-          )
-          .getSingle();
-      expect(row.read<String>('seller_name'), 'Corner Shop');
-      expect(row.read<String?>('seller_address'), isNull);
-      await database.customStatement(
-        "UPDATE invoices SET seller_address = '1 Đường A' WHERE id = 'existing'",
-      );
-    } finally {
-      await database?.close();
-      await directory.delete(recursive: true);
-    }
-  });
 
   test('adds an income source to v10 rows without losing their data', () async {
     final directory = await Directory.systemTemp.createTemp(

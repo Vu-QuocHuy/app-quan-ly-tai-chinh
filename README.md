@@ -1,17 +1,17 @@
 # Quản lý Tài chính
 
-Ứng dụng Flutter offline-first để quản lý thu chi cá nhân và nhóm: ghi khoản thu bằng số tiền, ghi khoản chi thủ công, OCR hóa đơn từ camera/thư viện (chỉ trích tên cửa hàng, địa chỉ, ngày giờ và tổng tiền; người dùng chọn một danh mục cho cả hóa đơn), quét VietQR để mở app ngân hàng rồi tự xác nhận kết quả; kiểm tra dữ liệu trước khi lưu; tự phân loại; phát hiện trùng; theo dõi thu, chi, ngân sách và xu hướng tài chính. Giao diện hiện không cung cấp XML/PDF như nguồn nhập hóa đơn; parser cũ vẫn được giữ trong repo để kiểm thử tương thích. Người dùng phải đăng nhập Supabase trước khi vào ứng dụng; sau lần đăng nhập đầu tiên, dữ liệu vẫn dùng được offline và sẽ đồng bộ lại khi có mạng.
+Ứng dụng Flutter offline-first để quản lý thu chi cá nhân và nhóm: ghi khoản thu bằng số tiền, ghi khoản chi thủ công, OCR hóa đơn từ camera/thư viện, quét VietQR để mở app ngân hàng rồi tự xác nhận kết quả; kiểm tra dữ liệu trước khi lưu; tự phân loại; phát hiện trùng; theo dõi thu, chi, ngân sách và xu hướng tài chính. Giao diện hiện không cung cấp XML/PDF như nguồn nhập hóa đơn; parser cũ vẫn được giữ trong repo để kiểm thử tương thích. Người dùng phải đăng nhập Supabase trước khi vào ứng dụng; sau lần đăng nhập đầu tiên, dữ liệu vẫn dùng được offline và sẽ đồng bộ lại khi có mạng.
 
 ## Kiến trúc
 
 - Flutter + Material 3, Riverpod, GoRouter.
 - Drift/SQLite; tiền lưu bằng số nguyên theo đơn vị nhỏ nhất.
 - Adapter ingestion thống nhất cho XML, PDF text và OCR.
-- OCR ảnh hóa đơn dùng model ONNX tự xây, đã lượng tử hóa INT8, chạy hoàn toàn trên thiết bị Android (xem mục *OCR hóa đơn*). Chatbot và bản nháp giao dịch dùng 9Router và cần kết nối mạng.
+- Ảnh hóa đơn dùng Gemini 3.6 Flash qua Supabase; chatbot và bản nháp giao dịch dùng 9Router; cần kết nối mạng.
 - Khóa 9router chỉ được lưu trong Supabase Secrets.
 - Trợ lý tài chính gửi câu hỏi và facts được whitelist từ dữ liệu local tới LLM để trả lời; ảnh hóa đơn được xử lý trong luồng OCR riêng.
 - Connector tỷ giá chỉ gọi provider allowlist ở backend, có timeout và hiển thị nguồn cập nhật.
-- Nhóm chi tiêu dùng Supabase RLS: tạo/tham gia bằng mã mời, chia đều/theo số tiền/theo phần trăm, gán từng dòng hàng (nhập tay) cho thành viên và ghi nhận tất toán.
+- Nhóm chi tiêu dùng Supabase RLS: tạo/tham gia bằng mã mời, chia đều/theo số tiền/theo phần trăm, OCR hóa đơn để gán từng dòng cho thành viên và ghi nhận tất toán.
 - Có thể chia sẻ hóa đơn cá nhân vào team hoặc cho tài khoản khác bằng snapshot tối thiểu; hóa đơn gốc không bị công khai. Chia sẻ trực tiếp có hộp thư chờ chấp nhận và hỗ trợ thu hồi.
 
 ## Chạy app một lượt
@@ -46,7 +46,7 @@ flutter run \
 
 Trong app, đăng ký hoặc đăng nhập ở cổng tài khoản trước khi vào ứng dụng.
 SQLite và các hóa đơn đã lưu vẫn hoạt động offline sau khi đã đăng nhập. Quét ảnh
-hóa đơn không cần mạng trên Android (OCR trên thiết bị); nhập thủ công luôn dùng được offline. Các thay đổi được giữ
+hóa đơn cần kết nối mạng; nhập thủ công vẫn dùng được offline. Các thay đổi được giữ
 trong outbox. App đồng bộ khi khởi động/mở lại, thử lại mỗi 15 phút khi đang mở,
 và có tác vụ nền bị ràng buộc mạng; người dùng cũng có thể bấm **Đồng bộ ngay**.
 Dữ liệu cloud mới được tải theo
@@ -90,15 +90,15 @@ archive dữ liệu cũ:
 flutter test tool/benchmark_local_database.dart
 ```
 
-## OCR hóa đơn
+## Thử nghiệm model OCR riêng
 
-Luồng quét ảnh chỉ trích **bốn trường**: tên cửa hàng, địa chỉ, ngày giờ và tổng tiền. Không tự trích dòng hàng để hiển thị và không có AI tự phân loại; người dùng chọn một danh mục cho cả hóa đơn ở màn hình kiểm tra. Kế hoạch và số đo: [`docs/ai-optimization/ocr-4-truong-ke-hoach-trien-khai.md`](docs/ai-optimization/ocr-4-truong-ke-hoach-trien-khai.md).
+Thư mục [`ml/receipt_ocr`](ml/receipt_ocr/README.md) giữ pipeline nghiên cứu độc
+lập để chuẩn bị dataset, fine-tune `PP-OCRv5_mobile_rec` và đo CER/WER. Pipeline
+này không được app sử dụng; luồng ảnh hiện gửi tới model 9Router được cấu hình
+(mặc định `cx/gpt-5.6-luna[1m]`) và yêu cầu
+kết nối mạng. Không cần fine-tune hay đóng gói model OCR để chạy app.
 
-Ảnh hóa đơn được đọc **hoàn toàn bằng model OCR chạy trên thiết bị** (mặc định `LOCAL_OCR_MODE=local`); ảnh không rời máy và không dùng Gemini cho OCR. Trường nào model chưa chắc được đánh dấu để người dùng kiểm tra ở màn hình review. Hiện chỉ có engine Android. Giá trị `fallback` (gửi ảnh lên backend, dùng OCR trên thiết bị khi lỗi mạng) chỉ còn là đường cũ để so sánh, không dùng trong sản phẩm.
-
-OCR trên thiết bị gồm detector `PP-OCRv6_tiny_det` (FP32) và recognizer `VieSVTR` INT8 static, chạy bằng ONNX Runtime trong `LocalReceiptOcrEngine.kt`; model nằm ở `android/app/src/main/assets/ocr/`. File `viesvtr_int8_static.onnx` đang đóng gói là bản fine-tune (trùng mã băm MD5 với `artifacts/viesvtr_finetuned/viesvtr_ft_int8_static.onnx`, khác bản gốc trong `artifacts/viesvtr_quantized/`); việc giữ bản fine-tune hay quay về bản gốc đang chờ quyết định. Các script huấn luyện/đo nằm trong `tool/` (xem [`tool/README.md`](tool/README.md)).
-
-Thư mục `ml/receipt_ocr` (pipeline nghiên cứu fine-tune `PP-OCRv5_mobile_rec`) không được app sử dụng và hiện đã bị xóa khỏi working tree; nhóm chưa quyết định có commit việc xóa hay không (bản cũ còn trong lịch sử git).
+Hướng dẫn thao tác đầy đủ: [Kaggle OCR runbook](ml/receipt_ocr/KAGGLE_RUNBOOK_VI.md).
 
 ## Bật backend AI bằng Supabase Edge Function
 
@@ -110,9 +110,7 @@ AI chỉ được gọi khi người dùng đã đăng nhập Supabase. 9router 
 supabase link --project-ref YOUR_PROJECT_REF
 supabase db push
 supabase secrets set NINER_ROUTER_API_KEY=your_9router_key
-supabase secrets set NINER_ROUTER_BASE_URL=https://finmi.ddns.net/v1
-supabase secrets set NINER_ROUTER_ALLOWED_HOSTS=finmi.ddns.net
-supabase secrets set AI_FLAG_ENVIRONMENT=production  # dev/staging cho project thử nghiệm
+supabase secrets set NINER_ROUTER_BASE_URL=https://your-9router-host/v1
 supabase secrets set GEMINI_API_KEY=your_gemini_api_key
 supabase secrets set AI_MAX_REQUESTS_PER_MINUTE=30
 supabase secrets set AI_MAX_REQUESTS_PER_DAY=500
@@ -133,7 +131,7 @@ flutter run --dart-define-from-file=config/supabase.local.json
 Mặc định lệnh trên chạy flavor `dev`. Với staging hoặc production, dùng thêm
 `--flavor staging`/`--flavor production` và đặt `APP_ENV` tương ứng.
 
-Chat và bản nháp giao dịch dùng model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`) qua 9Router; phiên âm dùng `openai/gpt-4o-transcribe`. Chat gửi câu hỏi cùng facts đã whitelist từ dữ liệu local cho LLM trả lời.
+Chat và bản nháp giao dịch dùng model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`) qua 9Router; OCR hóa đơn dùng Gemini `gemini-3.6-flash`; phiên âm dùng `openai/gpt-4o-transcribe`. Chat gửi câu hỏi cùng facts đã whitelist từ dữ liệu local cho LLM trả lời.
 
 API chat được gọi trực tiếp từ màn hình trợ lý.
 
@@ -195,7 +193,7 @@ OAuth và khôi phục mật khẩu quay lại đúng nơi.
 
 - XML hóa đơn: parse trực tiếp, namespace-tolerant, ưu tiên độ chính xác.
 - PDF có text layer: đọc tối đa 100 trang; PDF scan được hướng sang camera/ảnh OCR.
-- Ảnh/camera: trích tên cửa hàng, địa chỉ, ngày giờ, tổng tiền bằng OCR trên thiết bị (xem mục *OCR hóa đơn*); người dùng kiểm tra, chọn danh mục và sửa trước khi lưu.
+- Ảnh/camera: model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`) phân tích ảnh qua backend; người dùng kiểm tra và sửa trước khi lưu.
 - Nhập tay: luôn sẵn sàng khi không có file/ảnh.
 
 ## Quản lý dữ liệu và vận hành
@@ -204,7 +202,7 @@ OAuth và khôi phục mật khẩu quay lại đúng nơi.
 - Có thể xuất backup mã hóa `.hdbak` bằng mật khẩu người dùng (AES-256-GCM + PBKDF2-HMAC-SHA256); khi khôi phục, ứng dụng kiểm tra checksum/integrity trước khi ghi dữ liệu.
 - Có thể tải backup `.hdbak` đã mã hóa lên bucket private `invoice-backups` của Supabase; app hỗ trợ xem danh sách, tải để xem trước/khôi phục, xóa và tự dọn bản quá 90 ngày hoặc vượt 20 file. Đường dẫn được giới hạn theo user và không upload plaintext.
 - Có thể xóa vĩnh viễn tài khoản; backend xóa Auth, dữ liệu cloud liên quan và tệp private, sau đó ứng dụng dọn dữ liệu local, lịch sử chat và hàng đợi import.
-- Có thể thêm/sửa danh sách hàng hóa/dịch vụ bằng tay trong màn hình kiểm tra trước khi xác nhận (OCR ảnh không tự trích dòng hàng; hóa đơn XML/PDF có cấu trúc vẫn giữ dòng hàng).
+- Có thể chỉnh sửa danh sách hàng hóa/dịch vụ ngay trong màn hình kiểm tra trước khi xác nhận.
 - Import nhiều file chạy tuần tự, có tiến độ, tiếp tục các file còn dang dở sau khi app bị đóng và có thể hủy giữa chừng.
 - Dashboard cảnh báo khi đã dùng từ 80% ngân sách hoặc vượt ngân sách.
 - Android/iOS có local notification cho cảnh báo ngân sách, chống gửi lặp theo tháng/mức cảnh báo; chạm notification mở thẳng màn hình Ngân sách. Quyền thông báo chỉ được xin khi người dùng bật tùy chọn.

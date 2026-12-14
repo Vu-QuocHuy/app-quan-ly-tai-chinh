@@ -10,7 +10,6 @@ void main() {
     id: 'invoice-1',
     sellerName: 'Cửa hàng, Một',
     invoiceSymbol: 'AA/26E',
-    sellerAddress: '12 Lê Lợi, Quận 1',
     issuedAt: DateTime(2026, 8, 30),
     currencyCode: 'VND',
     subtotalMinor: 100000,
@@ -44,7 +43,6 @@ void main() {
     expect(exported.containsKey('sellerTaxCode'), isFalse);
     expect(exported.containsKey('invoiceNumber'), isFalse);
     expect(exported['discountMinor'], 5000);
-    expect(exported['sellerAddress'], '12 Lê Lợi, Quận 1');
     expect((exported['lines'] as List).length, 1);
     expect((exported['evidence'] as List), isEmpty);
   });
@@ -59,8 +57,6 @@ void main() {
     expect(csv, isNot(contains('seller_tax_code')));
     expect(csv, isNot(contains('invoice_number')));
     expect(csv, contains('discount_minor'));
-    expect(csv, contains('seller_address'));
-    expect(csv, contains('"12 Lê Lợi, Quận 1"'));
     expect(csv, contains(',1,"'));
   });
 

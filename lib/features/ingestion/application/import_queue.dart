@@ -1,13 +1,12 @@
-import 'dart:async';
-
 import 'import_coordinator.dart';
 
 enum ImportQueueDecision { completed, deferred }
 
-typedef ImportQueueOutcomeHandler = Future<ImportQueueDecision> Function(
-  ImportQueueJob job,
-  ImportOutcome outcome,
-);
+typedef ImportQueueOutcomeHandler =
+    Future<ImportQueueDecision> Function(
+      ImportQueueJob job,
+      ImportOutcome outcome,
+    );
 
 class ImportQueueJob {
   const ImportQueueJob({
@@ -71,18 +70,11 @@ class ImportQueueSummary {
 class ImportQueueController {
   bool _isRunning = false;
   bool _cancelRequested = false;
-  Completer<void> _cancelCompleter = Completer<void>();
 
   bool get isRunning => _isRunning;
 
-  /// Completes when [cancel] is called during a run, so the job in flight can
-  /// stop immediately instead of finishing first.
-  Future<void> get cancelSignal => _cancelCompleter.future;
-
   void cancel() {
-    if (!_isRunning) return;
-    _cancelRequested = true;
-    if (!_cancelCompleter.isCompleted) _cancelCompleter.complete();
+    if (_isRunning) _cancelRequested = true;
   }
 
   Future<ImportQueueSummary> run({
@@ -101,7 +93,6 @@ class ImportQueueController {
 
     _isRunning = true;
     _cancelRequested = false;
-    _cancelCompleter = Completer<void>();
     final failures = <ImportQueueFailure>[];
     var succeeded = 0;
     var deferred = 0;

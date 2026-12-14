@@ -13,7 +13,6 @@ class Invoices extends Table {
   TextColumn get cloudId => text().nullable()();
   TextColumn get sellerName => text()();
   TextColumn get invoiceSymbol => text().nullable()();
-  TextColumn get sellerAddress => text().nullable()();
   DateTimeColumn get issuedAt => dateTime().nullable()();
   TextColumn get currencyCode =>
       text().withDefault(const Constant(AppConstants.defaultCurrency))();
@@ -293,7 +292,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -473,15 +472,6 @@ class AppDatabase extends _$AppDatabase {
         }
         for (final column in retiredColumns) {
           await customStatement('ALTER TABLE invoices DROP COLUMN $column');
-        }
-      }
-      if (from < 15) {
-        // v15: địa chỉ cửa hàng (nullable). Kiểm tra trước để chạy lại an toàn.
-        final invoiceColumns = (await customSelect(
-          'PRAGMA table_info(invoices)',
-        ).get()).map((row) => row.read<String>('name')).toSet();
-        if (!invoiceColumns.contains('seller_address')) {
-          await migrator.addColumn(invoices, invoices.sellerAddress);
         }
       }
     },
