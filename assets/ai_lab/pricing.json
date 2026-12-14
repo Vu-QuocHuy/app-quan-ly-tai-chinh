@@ -8,7 +8,7 @@
     "output": null
   },
   "ocr_baseline_b0": {
-    "_source": "docs/TV1_OPTIMIZATION_REPORT.md, bảng 30/30 ảnh: tổng 3.305 = thinking 1.025 + output 186 + input (suy ra 2.094)",
+    "_source": "báo cáo TV1 cũ (đã xóa, xem lịch sử git), bảng 30/30 ảnh: tổng 3.305 = thinking 1.025 + output 186 + input (suy ra 2.094)",
     "input_tokens": 2094,
     "thinking_tokens": 1025,
     "output_tokens": 186

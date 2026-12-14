@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoadon_insight/core/errors/app_exception.dart';
 import 'package:hoadon_insight/features/ingestion/application/import_coordinator.dart';
 import 'package:hoadon_insight/features/ingestion/application/import_queue.dart';
 import 'package:hoadon_insight/features/ingestion/domain/extraction.dart';
@@ -102,6 +103,31 @@ void main() {
     expect(events, ['first']);
     expect(summary.cancelled, isTrue);
     expect(summary.succeeded, 1);
+  });
+
+  test('cancelSignal completes at once so the running job can stop', () async {
+    final queue = ImportQueueController();
+    var stoppedEarly = false;
+
+    final summary = await queue.run(
+      jobs: [
+        ImportQueueJob(
+          fileName: 'slow.jpg',
+          operation: () async {
+            final signal = queue.cancelSignal;
+            Future<void>.delayed(Duration.zero, queue.cancel);
+            await signal;
+            stoppedEarly = true;
+            throw const RequestCancelledException();
+          },
+        ),
+      ],
+      onProgress: (_) {},
+      onOutcome: (_, _) async => ImportQueueDecision.completed,
+    );
+
+    expect(stoppedEarly, isTrue);
+    expect(summary.cancelled, isTrue);
   });
 
   test('tracks deferred review decisions separately from failures', () async {

@@ -32,7 +32,7 @@ COLOR_THINK = "#E8A33D"
 COLOR_OUTPUT = "#2F6F9F"
 COLOR_TEXT = "#222222"
 
-# Số liệu TV1: "Tổng hợp cuối cùng — 30/30 ảnh" (docs/TV1_OPTIMIZATION_REPORT.md).
+# Số liệu TV1: "Tổng hợp cuối cùng — 30/30 ảnh" (báo cáo TV1 cũ, đã xóa khỏi cây thư mục, xem lịch sử git).
 # input = tổng − thinking − output.
 TOKENS_B0 = {"input": 3305 - 1025 - 186, "thinking": 1025, "output": 186}
 TOKENS_B1 = {"input": 2286 - 0 - 191, "thinking": 0, "output": 191}

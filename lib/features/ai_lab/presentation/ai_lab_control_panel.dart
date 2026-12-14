@@ -81,14 +81,6 @@ class AiLabControlPanel extends ConsumerWidget {
                     ],
                   ),
                 ),
-                SwitchListTile(
-                  key: const ValueKey('ai-lab-tamper-switch'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Bóp méo tổng hóa đơn (lỗi mô phỏng)'),
-                  value: store.tamperExtractTotal,
-                  onChanged: actions.setTamperTotal,
-                ),
               ],
             );
           },

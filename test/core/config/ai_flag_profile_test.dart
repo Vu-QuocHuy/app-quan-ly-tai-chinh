@@ -24,7 +24,7 @@ void main() {
       final flags = AiFlagProfile.parse('b1').apply(FeatureFlags.defaults);
 
       expect(flags.aiOptimizations, AiOptimizationFlag.values.toSet());
-      expect(AiOptimizationFlag.values, hasLength(10));
+      expect(AiOptimizationFlag.values, hasLength(6));
     });
 
     test('only: enables just the listed flags', () {
@@ -68,15 +68,15 @@ void main() {
       final header = AiFlagProfile.parse('b1').headerValue!;
       final parts = header.split(',');
 
-      expect(parts, hasLength(10));
+      expect(parts, hasLength(6));
       expect(parts.every((part) => part.endsWith('=1')), isTrue);
-      expect(parts.first, 'ai.extract.thinking_low=1');
+      expect(parts.first, 'ai.chat.local_router=1');
     });
 
-    test('b0 lists all 10 flags as =0', () {
+    test('b0 lists all 6 flags as =0', () {
       final parts = AiFlagProfile.parse('b0').headerValue!.split(',');
 
-      expect(parts, hasLength(10));
+      expect(parts, hasLength(6));
       expect(parts.every((part) => part.endsWith('=0')), isTrue);
     });
 

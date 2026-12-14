@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -9,7 +7,6 @@ import '../../invoices/domain/invoice_models.dart';
 import '../domain/extraction.dart';
 import '../domain/invoice_validator.dart';
 import '../domain/source_hasher.dart';
-import 'receipt_image_optimizer.dart';
 
 class TransactionDraftResult {
   const TransactionDraftResult({
@@ -48,6 +45,7 @@ class AiExtractionClient implements InvoiceExtractor {
   static const _maxSafeInteger = 9007199254740991;
   static const _maxItems = 200;
   static const _maxEvidence = 200;
+  static const _maxAddressLength = 1000;
   static const _supportedCurrencies = {'VND', 'USD', 'EUR', 'JPY', 'CNY'};
   static const _supportedCategories = {
     'food',
@@ -66,7 +64,6 @@ class AiExtractionClient implements InvoiceExtractor {
     InvoiceValidator? validator,
     this.enabled = true,
     this.locale = 'vi-VN',
-    this.use1600Profile = false,
   }) : _supabaseFunctions = supabaseClient == null
            ? null
            : SupabaseFunctionClient(client: supabaseClient),
@@ -78,9 +75,6 @@ class AiExtractionClient implements InvoiceExtractor {
   final InvoiceValidator _validator;
   final bool enabled;
   final String locale;
-
-  /// O2 (`ai.extract.image_1600`): downscale receipts to 1600 px before upload.
-  final bool use1600Profile;
 
   bool get isConfigured => enabled && _supabaseFunctions?.isConfigured == true;
 
@@ -203,39 +197,6 @@ class AiExtractionClient implements InvoiceExtractor {
     );
   }
 
-  Future<ExtractionResult> extractImage(ExtractionInput input) async {
-    if (!isConfigured) {
-      throw const NetworkException('Backend AI chưa được cấu hình.');
-    }
-    final image = await optimizeReceiptImageForOcr(
-      input.bytes,
-      mimeType: _mimeType(input.fileName),
-      use1600Profile: use1600Profile,
-    );
-    final body = {
-      'action': 'extract',
-      'requestId': input.requestId ?? _uuid.v4(),
-      'locale': locale,
-      'imageBase64': base64Encode(image.bytes),
-      'mimeType': image.mimeType,
-    };
-    final data = await _supabaseFunctions!.invoke(
-      body,
-      abortSignal: input.abortSignal,
-      errorMessage:
-          'Không thể kết nối dịch vụ phân tích ảnh. Vui lòng thử lại sau.',
-    );
-    return parseResponse(data, input);
-  }
-
-  String _mimeType(String fileName) {
-    return switch (fileName.toLowerCase().split('.').last) {
-      'png' => 'image/png',
-      'webp' => 'image/webp',
-      _ => 'image/jpeg',
-    };
-  }
-
   ExtractionResult parseResponse(
     Map<String, dynamic> json,
     ExtractionInput input,
@@ -261,6 +222,13 @@ class AiExtractionClient implements InvoiceExtractor {
         'invoiceSymbol',
         300,
       ),
+      sellerAddress: _optionalString(
+        invoiceJson['sellerAddress'],
+        'sellerAddress',
+        _maxAddressLength,
+      ),
+      // `invoiceDate` is YYYY-MM-DD, or YYYY-MM-DDTHH:mm:ss (local time) when
+      // the slim extract mode read a printed time.
       issuedAt: _optionalDate(invoiceJson['invoiceDate'], 'invoiceDate'),
       currencyCode: _enumString(
         invoiceJson['currencyCode'],
@@ -281,7 +249,10 @@ class AiExtractionClient implements InvoiceExtractor {
           ? null
           : SourceHasher.sha256Of(input.bytes),
       status: InvoiceStatus.needsReview,
-      categoryId: _categoryId(invoiceJson['categoryId']),
+      // The slim extract mode sends no category: leave it unset for the user.
+      categoryId: invoiceJson.containsKey('categoryId')
+          ? _categoryId(invoiceJson['categoryId'])
+          : null,
       createdAt: now,
       updatedAt: now,
       lines: [

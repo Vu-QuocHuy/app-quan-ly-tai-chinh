@@ -7,7 +7,6 @@ import '../ai_lab_config.dart';
 import 'ai_lab_banner.dart';
 import 'ai_lab_control_panel.dart';
 import 'ai_lab_counters.dart';
-import 'ai_lab_token_bar.dart';
 
 /// Lớp phủ AI Lab (chỉ debug). Khi tắt trả nguyên [child]. Khi bật là một
 /// [Stack] phủ lên [child]: banner (không nhận tap) và một panel thu gọn ở góc
@@ -101,13 +100,6 @@ class _AiLabPanelState extends State<_AiLabPanel> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'OCR gần nhất',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      AiLabTokenBar(call: AiLabStore.instance.lastExtract),
-                      const SizedBox(height: AppSpacing.md),
                       const AiLabCounters(),
                       const Divider(height: AppSpacing.xl),
                       const AiLabControlPanel(),

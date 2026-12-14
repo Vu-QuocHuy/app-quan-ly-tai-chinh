@@ -27,9 +27,6 @@ class _FakeActions implements AiLabActions {
   void setFault(String? fault) => calls.add('fault:$fault');
 
   @override
-  void setTamperTotal(bool on) => calls.add('tamper:$on');
-
-  @override
   void setFlags(Object spec) => calls.add('flags:$spec');
 
   @override
@@ -79,21 +76,6 @@ void main() {
           _origin,
         ),
         const AiLabImportAsset('assets/ai_lab/receipt_normal.png'),
-      );
-    });
-
-    test('tamper true/false', () {
-      expect(
-        parseAiLabMessage(_msg('tamper', true), _origin),
-        const AiLabTamper(true),
-      );
-      expect(
-        parseAiLabMessage({
-          'ailab': 1,
-          'cmd': 'tamper',
-          'value': false,
-        }, _origin),
-        const AiLabTamper(false),
       );
     });
 
@@ -250,23 +232,21 @@ void main() {
         actions,
         const AiLabImportAsset('assets/ai_lab/receipt_normal.png'),
       );
-      await runAiLabCommand(actions, const AiLabTamper(true));
       await runAiLabCommand(actions, const AiLabReset());
       expect(actions.calls, [
         'ask:xin chào',
         'fault:429',
         'fault:null',
         'import:assets/ai_lab/receipt_normal.png',
-        'tamper:true',
         'reset',
       ]);
     });
 
     test('parse rồi chạy: tin hợp lệ → action tương ứng', () async {
       final actions = _FakeActions();
-      final cmd = parseAiLabMessage(_msg('tamper', true), _origin)!;
+      final cmd = parseAiLabMessage(_msg('fault', '429'), _origin)!;
       await runAiLabCommand(actions, cmd);
-      expect(actions.calls, ['tamper:true']);
+      expect(actions.calls, ['fault:429']);
     });
   });
 
@@ -286,7 +266,7 @@ void main() {
       final cmd = parseAiLabMessage(
         _msg('flags', <dynamic, dynamic>{
           'ai.chat.local_router': true,
-          'ai.extract.validator': false,
+          'ai.router.failover': false,
         }),
         _origin,
       );
@@ -294,7 +274,7 @@ void main() {
         cmd,
         const AiLabFlags({
           'ai.chat.local_router': true,
-          'ai.extract.validator': false,
+          'ai.router.failover': false,
         }),
       );
       final spec = (cmd! as AiLabFlags).spec as Map;
@@ -481,7 +461,7 @@ void main() {
         overrides.setAll(true);
         expect(posted, hasLength(1));
         expect(posted.last['profile'], 'b1');
-        expect(posted.last['enabledCount'], 10);
+        expect(posted.last['enabledCount'], 6);
 
         // Hai thay đổi liền nhau chỉ phát ra một lần ở cuối khoảng 250 ms.
         clock = clock.add(const Duration(milliseconds: 10));

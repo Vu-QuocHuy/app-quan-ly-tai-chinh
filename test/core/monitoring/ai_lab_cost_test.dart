@@ -33,13 +33,12 @@ AiLabCall _extract({int input = 2000, int thinking = 0, int output = 200}) =>
 
 void main() {
   group('AiLabPricing.fromJson', () {
-    test('reads prices, rate and both baselines', () {
+    test('reads prices, rate and chat baseline', () {
       final pricing = AiLabPricing.fromJson(_json);
 
       expect(pricing.inputUsdPerMillion, 1.0);
       expect(pricing.outputUsdPerMillion, 4.0);
       expect(pricing.vndPerUsd, 25000);
-      expect(pricing.ocrBaseline?.thinkingTokens, 1000);
       expect(pricing.chatInputTokensPerCall, 1000);
       expect(pricing.chatOutputTokensPerCall, 100);
       expect(pricing.hasPrices, isTrue);
@@ -63,7 +62,6 @@ void main() {
       });
 
       expect(pricing.hasPrices, isFalse);
-      expect(pricing.ocrBaseline, isNull);
       expect(pricing.vndPerUsd, isNull);
     });
   });
@@ -90,13 +88,7 @@ void main() {
     test('without prices nothing is costed', () {
       final empty = AiLabCostModel(AiLabPricing.fromJson({}));
       expect(empty.costUsd(_extract()), isNull);
-      expect(empty.ocrBaselineUsd, isNull);
       expect(empty.chatCallUsd, isNull);
-    });
-
-    test('baseline OCR cost (B0) uses the published TV1 token split', () {
-      // 2000 * 1 / 1e6 + (200 + 1000) * 4 / 1e6
-      expect(model.ocrBaselineUsd, closeTo(0.0068, 1e-9));
     });
 
     test('baseline chat call cost', () {
@@ -112,25 +104,11 @@ void main() {
         ..costModel = AiLabCostModel(AiLabPricing.fromJson(_json));
     });
 
-    test('accumulates cost and OCR savings against the B0 baseline', () {
-      store.recordCall(_extract(thinking: 0)); // 0.0028 spent, 0.0040 saved
+    test('accumulates call cost', () {
+      store.recordCall(_extract(thinking: 0)); // 0.0028 spent
 
       expect(store.totals.costUsd, closeTo(0.0028, 1e-9));
-      expect(store.totals.savedUsd, closeTo(0.0040, 1e-9));
-    });
-
-    test('a call as expensive as B0 saves nothing (never negative)', () {
-      store.recordCall(_extract(thinking: 1000));
-      store.recordCall(_extract(thinking: 2000));
-
       expect(store.totals.savedUsd, 0);
-    });
-
-    test('a blocked duplicate saves one whole B0 OCR call', () {
-      store.recordDuplicateBlocked();
-
-      expect(store.totals.savedUsd, closeTo(0.0068, 1e-9));
-      expect(store.totals.savedOcrCalls, 1);
     });
 
     test('chat turns without LLM calls save the baseline chat cost', () {
@@ -150,11 +128,9 @@ void main() {
     test('without a cost model only counts are tracked', () {
       final plain = AiLabStore();
       plain.recordCall(_extract(thinking: 0));
-      plain.recordDuplicateBlocked();
 
       expect(plain.totals.costUsd, 0);
       expect(plain.totals.savedUsd, 0);
-      expect(plain.totals.savedOcrCalls, 1);
     });
 
     test('reset clears costs but keeps the model', () {
@@ -198,7 +174,7 @@ void main() {
 
       final summary = store.costSummary!;
       expect(summary.usd, closeTo(0.0028, 1e-9));
-      expect(summary.savedUsd, closeTo(0.0040, 1e-9));
+      expect(summary.savedUsd, 0);
       expect(AiLabStore().costSummary, isNull);
     });
 
@@ -208,9 +184,6 @@ void main() {
 
       expect(pricing.hasPrices, isFalse, reason: 'prices come from Bảng 6.6');
       expect(pricing.vndPerUsd, isNull);
-      expect(pricing.ocrBaseline?.inputTokens, 2094);
-      expect(pricing.ocrBaseline?.thinkingTokens, 1025);
-      expect(pricing.ocrBaseline?.outputTokens, 186);
     });
   });
 }

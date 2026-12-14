@@ -1,8 +1,7 @@
 import '../../core/config/feature_flags.dart';
 
-/// Nhóm hiển thị của 10 cờ tối ưu (docs/ai-optimization/ailab-protocol.md §4).
+/// Nhóm hiển thị của 6 cờ tối ưu (docs/ai-optimization/ailab-protocol.md §4).
 enum AiLabFlagGroup {
-  extract('Đọc hóa đơn'),
   chat('Chat'),
   platform('Nền tảng');
 
@@ -29,30 +28,6 @@ class AiLabFlagInfo {
 }
 
 const aiLabFlagCatalog = <AiLabFlagInfo>[
-  AiLabFlagInfo(
-    AiOptimizationFlag.extractThinkingLow,
-    AiLabFlagGroup.extract,
-    'Giảm suy luận của AI',
-    server: true,
-  ),
-  AiLabFlagInfo(
-    AiOptimizationFlag.extractImage1600,
-    AiLabFlagGroup.extract,
-    'Thu nhỏ ảnh về 1600 px',
-    server: false,
-  ),
-  AiLabFlagInfo(
-    AiOptimizationFlag.extractPrecheckDedup,
-    AiLabFlagGroup.extract,
-    'Chặn ảnh trùng trước khi gọi AI',
-    server: false,
-  ),
-  AiLabFlagInfo(
-    AiOptimizationFlag.extractValidator,
-    AiLabFlagGroup.extract,
-    'Hậu kiểm số học hóa đơn',
-    server: false,
-  ),
   AiLabFlagInfo(
     AiOptimizationFlag.chatLocalRouter,
     AiLabFlagGroup.chat,

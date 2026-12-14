@@ -99,7 +99,6 @@ class _AiLabBridgeHostState extends ConsumerState<AiLabBridgeHost> {
         flags: flags,
         serverFlagSet: store.lastServerFlagSet,
         totals: store.totals,
-        lastExtract: store.lastExtract,
         turns: store.recentTurns,
         calls: store.recentCalls,
       );

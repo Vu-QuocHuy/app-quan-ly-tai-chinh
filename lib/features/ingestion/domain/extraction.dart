@@ -9,8 +9,6 @@ class ExtractionInput {
     required this.sourceType,
     this.localPath,
     this.ocrText,
-    this.abortSignal,
-    this.requestId,
   });
 
   final Uint8List bytes;
@@ -18,8 +16,6 @@ class ExtractionInput {
   final InvoiceSourceType sourceType;
   final String? localPath;
   final String? ocrText;
-  final Future<void>? abortSignal;
-  final String? requestId;
 }
 
 class ExtractionResult {

@@ -11,7 +11,6 @@ final _now = DateTime.fromMillisecondsSinceEpoch(1764300000000, isUtc: true);
 Map<String, Object?> _build({
   Set<AiOptimizationFlag> flags = const {},
   AiFlagProfileKind profile = AiFlagProfileKind.b0,
-  AiLabCall? lastExtract,
   List<AiLabTurn> turns = const [],
   List<AiLabCall> calls = const [],
   String? serverFlagSet,
@@ -23,7 +22,6 @@ Map<String, Object?> _build({
   flags: flags,
   serverFlagSet: serverFlagSet,
   totals: totals,
-  lastExtract: lastExtract,
   turns: turns,
   calls: calls,
 );
@@ -89,7 +87,6 @@ void main() {
         'flags',
         'serverFlagSet',
         'totals',
-        'lastExtract',
         'turns',
         'calls',
       });
@@ -101,7 +98,6 @@ void main() {
       expect(m['enabledCount'], 0);
       expect(m['flagSet'], 'none');
       expect(m['serverFlagSet'], isNull);
-      expect(m['lastExtract'], isNull);
       expect(m['turns'], isEmpty);
       expect(m['calls'], isEmpty);
       expect(m['totals'], {
@@ -110,11 +106,10 @@ void main() {
         'savedLlmCalls': 0,
         'costUsd': 0.0,
         'savedUsd': 0.0,
-        'savedOcrCalls': 0,
       });
     });
 
-    test('flags luôn đủ 10 khóa; flagSet sắp xếp; enabledCount khớp', () {
+    test('flags luôn đủ 6 khóa; flagSet sắp xếp; enabledCount khớp', () {
       final m = _build(
         profile: AiFlagProfileKind.custom,
         flags: {
@@ -123,7 +118,7 @@ void main() {
         },
       );
       final flags = m['flags']! as Map<String, bool>;
-      expect(flags, hasLength(10));
+      expect(flags, hasLength(AiOptimizationFlag.values.length));
       expect(flags.keys.toList(), [
         for (final f in AiOptimizationFlag.values) f.key,
       ]);
@@ -135,7 +130,7 @@ void main() {
       expect(m['profile'], 'custom');
     });
 
-    test('totals, serverFlagSet và lastExtract', () {
+    test('totals và serverFlagSet', () {
       final m = _build(
         serverFlagSet: 'none',
         totals: const AiLabTotals(
@@ -144,15 +139,6 @@ void main() {
           savedLlmCalls: 9,
           costUsd: 0.5,
           savedUsd: 0.25,
-          savedOcrCalls: 1,
-        ),
-        lastExtract: const AiLabCall(
-          action: 'extract',
-          durationMs: 7022,
-          inputTokens: 2094,
-          thinkingTokens: 0,
-          outputTokens: 191,
-          provider: 'gemini',
         ),
       );
       expect(m['serverFlagSet'], 'none');
@@ -160,13 +146,6 @@ void main() {
       expect(totals['llmCalls'], 12);
       expect(totals['tokens'], 18450);
       expect(totals['savedUsd'], 0.25);
-      expect(m['lastExtract'], {
-        'inputTokens': 2094,
-        'thinkingTokens': 0,
-        'outputTokens': 191,
-        'durationMs': 7022,
-        'provider': 'gemini',
-      });
     });
 
     test('turns và calls giữ thứ tự và trường protocol, null giữ nguyên', () {

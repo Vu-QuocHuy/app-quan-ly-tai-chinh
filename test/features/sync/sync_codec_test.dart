@@ -65,6 +65,37 @@ void main() {
       expect(invoice.discountMinor, 25);
     });
 
+    test('decodes the seller address and treats a missing key as null', () {
+      final withAddress = InvoiceSyncCodec.fromPayload(
+        _invoicePayload()..['sellerAddress'] = '12 Lê Lợi, Quận 1, TP.HCM',
+        revision: 1,
+      );
+      expect(withAddress.sellerAddress, '12 Lê Lợi, Quận 1, TP.HCM');
+
+      // Payload từ client/cloud cũ không có key này.
+      expect(
+        InvoiceSyncCodec.fromPayload(
+          _invoicePayload(),
+          revision: 1,
+        ).sellerAddress,
+        isNull,
+      );
+      expect(
+        InvoiceSyncCodec.fromPayload(
+          _invoicePayload()..['sellerAddress'] = null,
+          revision: 1,
+        ).sellerAddress,
+        isNull,
+      );
+      expect(
+        () => InvoiceSyncCodec.fromPayload(
+          _invoicePayload()..['sellerAddress'] = 'x' * 1001,
+          revision: 1,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
     test('rejects unknown enum values and malformed nested records', () {
       final unknownStatus = _invoicePayload()..['status'] = 'unknown';
       expect(

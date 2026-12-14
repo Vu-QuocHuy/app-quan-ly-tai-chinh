@@ -1,4 +1,5 @@
 import '../../features/income/presentation/transaction_entry_sheet.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -261,9 +262,7 @@ class _AppShellState extends ConsumerState<AppShell>
       ref.listen<XFile?>(aiLabImportRequestProvider, (_, image) {
         if (image == null) return;
         ref.read(aiLabImportRequestProvider.notifier).state = null;
-        unawaited(
-          _importImageFile(image, abortSignal: Completer<void>().future),
-        );
+        unawaited(_importImageFile(image));
       });
     }
     final signedInUser = ref.watch(authUserProvider).valueOrNull;
@@ -686,7 +685,7 @@ class _AppShellState extends ConsumerState<AppShell>
             receipt ? '/qr-payment?tab=receipt' : '/qr-payment',
             extra: (XFile image, Future<void> abortSignal) {
               unawaited(abortSignal.then((_) => _importQueue.cancel()));
-              return _importImageFile(image, abortSignal: abortSignal);
+              return _importImageFile(image);
             },
           );
         }
@@ -779,10 +778,11 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
-  Future<void> _importImageFile(
-    XFile image, {
-    required Future<void> abortSignal,
-  }) async {
+  Future<void> _importImageFile(XFile image) async {
+    if (!ref.read(importCoordinatorProvider).canImportImage) {
+      _showMessage(imageImportUnsupportedMessage, isError: true);
+      return;
+    }
     final imageLength = await image.length();
     if (imageLength <= 0 || imageLength > AppConstants.maxImportBytes) {
       _showMessage('Ảnh phải có kích thước từ 1 đến 15 MB.');
@@ -793,19 +793,6 @@ class _AppShellState extends ConsumerState<AppShell>
       _showMessage('Không thể đọc ảnh đã chọn.');
       return;
     }
-    if (kIsWeb) {
-      final coordinator = ref.read(importCoordinatorProvider);
-      await _runImportBatch(
-        fileNames: [image.name],
-        operation: (_) => coordinator.importImage(
-          bytes: bytes,
-          fileName: image.name,
-          imagePath: image.name,
-          abortSignal: abortSignal,
-        ),
-      );
-      return;
-    }
     final pending = await _pendingImportStore.enqueue(
       bytes: bytes,
       fileName: image.name,
@@ -814,17 +801,13 @@ class _AppShellState extends ConsumerState<AppShell>
     await ref.read(importJobStoreProvider).ensureQueued(pending);
     await _runImportBatch(
       fileNames: [pending.fileName],
-      operation: (_) =>
-          _processPendingImport(pending, abortSignal: abortSignal),
+      operation: (_) => _processPendingImport(pending),
       onCompleted: (_) => _completePendingImport(pending),
       onDeferred: (_) => _deferPendingImport(pending),
     );
   }
 
-  Future<ImportOutcome> _processPendingImport(
-    PendingImport item, {
-    Future<void>? abortSignal,
-  }) async {
+  Future<ImportOutcome> _processPendingImport(PendingImport item) async {
     final jobs = ref.read(importJobStoreProvider);
     if (!await jobs.markRunning(item.id)) {
       throw StateError('Tác vụ chưa đến thời điểm thử lại.');
@@ -837,8 +820,7 @@ class _AppShellState extends ConsumerState<AppShell>
               bytes: bytes,
               fileName: item.fileName,
               imagePath: await _pendingImportStore.filePath(item),
-              abortSignal: abortSignal,
-              requestId: item.id,
+              cancelSignal: _importQueue.cancelSignal,
             )
           : await coordinator.importFile(
               bytes: bytes,
@@ -984,7 +966,7 @@ class _AppShellState extends ConsumerState<AppShell>
       context,
       title: 'Hủy xử lý hóa đơn?',
       message:
-          'Tệp đang xử lý sẽ hoàn tất trước khi dừng. Các tệp còn lại vẫn '
+          'Tệp đang xử lý sẽ dừng ngay và bị bỏ. Các tệp còn lại vẫn '
           'được giữ để tiếp tục sau.',
       confirmLabel: 'Hủy xử lý',
       cancelLabel: 'Tiếp tục xử lý',
@@ -992,7 +974,7 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     if (!confirmed || !mounted || !_isImporting) return;
     _importQueue.cancel();
-    _showMessage('Đang hủy sau khi hoàn tất file hiện tại…');
+    _showMessage('Đang hủy xử lý…');
   }
 
   Future<ImportQueueDecision> _openImportOutcome(ImportOutcome outcome) async {

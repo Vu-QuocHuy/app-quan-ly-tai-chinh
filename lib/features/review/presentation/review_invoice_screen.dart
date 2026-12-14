@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../shared/widgets/finmi_text_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +34,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
   final _formKey = GlobalKey<FormState>();
   final _validationSummaryFocusNode = FocusNode();
   late final TextEditingController _sellerController;
+  late final TextEditingController _addressController;
   late final TextEditingController _subtotalController;
   late final TextEditingController _taxController;
   late final TextEditingController _discountController;
@@ -41,6 +44,8 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
   late final List<_InvoiceLineDraft> _lineDrafts;
   late DateTime? _issuedAt;
   late String? _categoryId;
+  // Gợi ý (không tự chọn) theo danh mục lần trước dùng cho cùng cửa hàng.
+  String? _suggestedCategoryId;
   bool _saving = false;
   List<String> _validationMessages = const [];
   // Ba thứ khác nhau về ngữ nghĩa từng bị nhét chung một khối đỏ:
@@ -65,6 +70,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     super.initState();
     final invoice = widget.invoice;
     _sellerController = TextEditingController(text: invoice.sellerName);
+    _addressController = TextEditingController(text: invoice.sellerAddress);
     _subtotalController = TextEditingController(
       text: MoneyInputFormatter.format(invoice.subtotalMinor.toString()),
     );
@@ -104,6 +110,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
       controller.removeListener(_recomputeDirty);
     }
     _sellerController.dispose();
+    _addressController.dispose();
     _subtotalController.dispose();
     _taxController.dispose();
     _discountController.dispose();
@@ -227,26 +234,55 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 12),
-                      FinmiTextField(
-                        controller: _sellerController,
-                        decoration: _withLowConfidenceWarning(
-                          context,
-                          InputDecoration(
-                            labelText: _isManualSource
-                                ? 'Nơi chi *'
-                                : 'Tên người bán *',
-                            prefixIcon: const Icon(Icons.storefront_outlined),
+                      Focus(
+                        // Rời ô tên: cập nhật gợi ý danh mục theo cửa hàng.
+                        onFocusChange: (focused) {
+                          if (!focused && !_isManualSource) {
+                            unawaited(_loadCategorySuggestion());
+                          }
+                        },
+                        child: FinmiTextField(
+                          controller: _sellerController,
+                          decoration: _withLowConfidenceWarning(
+                            context,
+                            InputDecoration(
+                              labelText: _isManualSource
+                                  ? 'Nơi chi *'
+                                  : 'Tên người bán *',
+                              prefixIcon: const Icon(Icons.storefront_outlined),
+                            ),
+                            lowConfidence: lowConfidence.contains('sellerName'),
                           ),
-                          lowConfidence: lowConfidence.contains('sellerName'),
+                          textInputAction: TextInputAction.next,
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? _isManualSource
+                                    ? 'Hãy nhập nơi chi.'
+                                    : 'Hãy nhập tên người bán.'
+                              : null,
                         ),
-                        textInputAction: TextInputAction.next,
-                        validator: (value) =>
-                            value == null || value.trim().isEmpty
-                            ? _isManualSource
-                                  ? 'Hãy nhập nơi chi.'
-                                  : 'Hãy nhập tên người bán.'
-                            : null,
                       ),
+                      if (!_isManualSource) ...[
+                        const SizedBox(height: 10),
+                        FinmiTextField(
+                          key: const Key('seller-address-field'),
+                          controller: _addressController,
+                          decoration: _withLowConfidenceWarning(
+                            context,
+                            const InputDecoration(
+                              labelText: 'Địa chỉ người bán',
+                              prefixIcon: Icon(Icons.place_outlined),
+                            ),
+                            lowConfidence: lowConfidence.contains(
+                              'sellerAddress',
+                            ),
+                          ),
+                          minLines: 1,
+                          maxLines: 3,
+                          textInputAction: TextInputAction.next,
+                          textCapitalization: TextCapitalization.sentences,
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       _buildDateField(
                         lowConfidence:
@@ -334,6 +370,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                           textInputAction: TextInputAction.next,
                         ),
                       ),
+                      _buildCategorySuggestion(categories),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton.icon(
@@ -362,8 +399,13 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                         maxLines: 3,
                         textCapitalization: TextCapitalization.sentences,
                       ),
-                      const SizedBox(height: 24),
-                      _buildLineItemsEditor(context, categories),
+                      // Dòng hàng không còn được tự trích từ ảnh; chỉ hiện khối
+                      // này cho hóa đơn đã có dòng (XML/dữ liệu cũ) để vẫn xem
+                      // và sửa được, không làm mất dữ liệu.
+                      if (_lineDrafts.isNotEmpty) ...[
+                        const SizedBox(height: 24),
+                        _buildLineItemsEditor(context),
+                      ],
                     ],
                   ],
                 ),
@@ -474,6 +516,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
   /// Mọi controller đang được theo dõi, để gắn/gỡ listener ở một chỗ.
   Iterable<TextEditingController> get _watchedControllers sync* {
     yield _sellerController;
+    yield _addressController;
     yield _subtotalController;
     yield _taxController;
     yield _discountController;
@@ -510,6 +553,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     String norm(String? value) => value ?? '';
 
     if (_sellerController.text != norm(invoice.sellerName)) return true;
+    if (_addressController.text != norm(invoice.sellerAddress)) return true;
     if (_subtotalController.text.replaceAll('.', '') !=
         invoice.subtotalMinor.toString()) {
       return true;
@@ -621,6 +665,10 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
         .toList(growable: false);
     final updated = widget.invoice.copyWith(
       sellerName: sellerName,
+      sellerAddress: _addressController.text.trim().isEmpty
+          ? null
+          : _addressController.text.trim(),
+      clearSellerAddress: _addressController.text.trim().isEmpty,
       issuedAt: _isManualSource
           ? (_issuedAt ?? widget.invoice.createdAt)
           : _issuedAt,
@@ -792,10 +840,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     );
   }
 
-  Widget _buildLineItemsEditor(
-    BuildContext context,
-    List<CategoryEntity> categories,
-  ) {
+  Widget _buildLineItemsEditor(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -819,7 +864,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
         for (var index = 0; index < _lineDrafts.length; index++)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _buildLineCard(context, index, categories),
+            child: _buildLineCard(context, index),
           ),
         OutlinedButton.icon(
           onPressed: _addLine,
@@ -830,11 +875,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     );
   }
 
-  Widget _buildLineCard(
-    BuildContext context,
-    int index,
-    List<CategoryEntity> categories,
-  ) {
+  Widget _buildLineCard(BuildContext context, int index) {
     final draft = _lineDrafts[index];
     return Card(
       key: ValueKey(draft.id),
@@ -903,47 +944,9 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            _fieldPair(
-              minFieldWidth: 130,
-              first: _MoneyField(
-                controller: draft.totalController,
-                label: 'Thành tiền *',
-              ),
-              second: DropdownButtonFormField<String>(
-                key: ValueKey(
-                  'line-category-${draft.id}-${_categoryForDropdown(draft.categoryId, categories)}',
-                ),
-                initialValue: _categoryForDropdown(
-                  draft.categoryId,
-                  categories,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Danh mục chi tiêu',
-                  prefixIcon: Icon(Icons.category_outlined),
-                ),
-                items: categories
-                    .map(
-                      (item) => DropdownMenuItem(
-                        value: item.id,
-                        child: Text(item.name),
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: (value) {
-                  setState(() => draft.categoryId = value);
-                  _recomputeDirty();
-                },
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _saving
-                    ? null
-                    : () => _addCategory(categories, lineIndex: index),
-                icon: const Icon(Icons.add),
-                label: const Text('Thêm loại khoản chi'),
-              ),
+            _MoneyField(
+              controller: draft.totalController,
+              label: 'Thành tiền *',
             ),
           ],
         ),
@@ -951,10 +954,48 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     );
   }
 
-  Future<void> _addCategory(
-    List<CategoryEntity> categories, {
-    int? lineIndex,
-  }) async {
+  /// Danh mục lần trước dùng cho cùng cửa hàng; chỉ gợi ý, người dùng bấm mới
+  /// áp dụng. Chỉ chạy khi rời ô tên: lúc nhập, luồng import đã áp quy tắc
+  /// cửa hàng sẵn có. Lỗi đọc quy tắc không được chặn màn rà soát.
+  Future<void> _loadCategorySuggestion() async {
+    final seller = _sellerController.text.trim();
+    String? suggestion;
+    if (seller.isNotEmpty) {
+      try {
+        suggestion = await ref
+            .read(invoiceRepositoryProvider)
+            .categoryForMerchant(seller);
+      } on Object {
+        suggestion = null;
+      }
+    }
+    if (!mounted || suggestion == _suggestedCategoryId) return;
+    setState(() => _suggestedCategoryId = suggestion);
+  }
+
+  Widget _buildCategorySuggestion(List<CategoryEntity> categories) {
+    final suggestedId = _suggestedCategoryId;
+    if (suggestedId == null ||
+        suggestedId == _categoryForDropdown(_categoryId, categories)) {
+      return const SizedBox.shrink();
+    }
+    final match = categories.where((item) => item.id == suggestedId);
+    if (match.isEmpty) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ActionChip(
+        key: const Key('category-suggestion-chip'),
+        avatar: const Icon(Icons.lightbulb_outline, size: 18),
+        label: Text('Lần trước: ${match.first.name}'),
+        onPressed: () {
+          setState(() => _categoryId = suggestedId);
+          _recomputeDirty();
+        },
+      ),
+    );
+  }
+
+  Future<void> _addCategory(List<CategoryEntity> categories) async {
     final category = await createCategoryFromEntry(
       context,
       ref,
@@ -962,13 +1003,7 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
       CategoryKind.expense,
     );
     if (category == null || !mounted) return;
-    setState(() {
-      if (lineIndex == null) {
-        _categoryId = category.id;
-      } else if (lineIndex < _lineDrafts.length) {
-        _lineDrafts[lineIndex].categoryId = category.id;
-      }
-    });
+    setState(() => _categoryId = category.id);
     _recomputeDirty();
   }
 
@@ -1014,7 +1049,11 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
       quantity: _parseDecimal(draft.quantityController.text),
       unitPriceMinor: MoneyFormatter.tryParse(draft.unitPriceController.text),
       totalMinor: MoneyFormatter.tryParse(draft.totalController.text) ?? 0,
-      categoryId: _categoryForSave(draft.categoryId, categories),
+      // Danh mục dòng hàng không còn sửa trên màn này: giữ giá trị cũ, chỉ đưa
+      // về 'Khác' nếu danh mục đó không còn (tránh vi phạm khóa ngoại).
+      categoryId: draft.categoryId == null
+          ? null
+          : _categoryForSave(draft.categoryId, categories),
     );
   }
 

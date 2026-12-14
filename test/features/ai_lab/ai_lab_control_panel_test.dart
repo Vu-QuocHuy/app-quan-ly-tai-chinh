@@ -24,9 +24,6 @@ class _FakeActions implements AiLabActions {
   void setFault(String? fault) => calls.add('fault:$fault');
 
   @override
-  void setTamperTotal(bool on) => calls.add('tamper:$on');
-
-  @override
   void setFlags(Object spec) {
     calls.add('flags:$spec');
     // Like the real actions, drive the shared notifier.
@@ -123,25 +120,6 @@ void main() {
     expect(tile('500').value, '500');
   });
 
-  testWidgets('công tắc bóp méo tổng gọi setTamperTotal và phản ánh store', (
-    tester,
-  ) async {
-    final actions = await _pump(tester);
-    expect(find.text('Bóp méo tổng hóa đơn (lỗi mô phỏng)'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('ai-lab-tamper-switch')));
-    expect(actions.calls, ['tamper:true']);
-    AiLabStore.instance.tamperExtractTotal = true;
-    await tester.pump();
-    expect(
-      tester
-          .widget<SwitchListTile>(
-            find.byKey(const ValueKey('ai-lab-tamper-switch')),
-          )
-          .value,
-      isTrue,
-    );
-  });
-
   testWidgets('hóa đơn mẫu gọi importAsset đúng asset', (tester) async {
     final actions = await _pump(tester);
     await tester.tap(find.text('Hóa đơn mẫu 1'));
@@ -169,19 +147,15 @@ void main() {
         .widget<SwitchListTile>(find.byKey(ValueKey('ai-lab-flag-${flag.key}')))
         .value;
 
-    testWidgets('có đủ 10 công tắc theo 3 nhóm, tên và nơi hiệu lực', (
+    testWidgets('có đủ 6 công tắc theo 2 nhóm, tên và nơi hiệu lực', (
       tester,
     ) async {
       await _pump(tester, overrides: newOverrides());
       expect(find.text('Tính năng tối ưu'), findsOneWidget);
-      for (final group in ['Đọc hóa đơn', 'Chat', 'Nền tảng']) {
+      for (final group in ['Chat', 'Nền tảng']) {
         expect(find.text(group), findsOneWidget, reason: group);
       }
       for (final name in [
-        'Giảm suy luận của AI',
-        'Thu nhỏ ảnh về 1600 px',
-        'Chặn ảnh trùng trước khi gọi AI',
-        'Hậu kiểm số học hóa đơn',
         'Trả lời câu tra cứu trên máy',
         'Gộp lượt gọi chat',
         'Prompt chat rút gọn',
@@ -198,8 +172,8 @@ void main() {
           reason: flag.key,
         );
       }
-      expect(find.text('server'), findsNWidgets(3));
-      expect(find.text('máy'), findsNWidgets(7));
+      expect(find.text('server'), findsNWidgets(2));
+      expect(find.text('máy'), findsNWidgets(4));
     });
 
     testWidgets('công tắc phản ánh notifier và gọi setFlags với một khóa', (

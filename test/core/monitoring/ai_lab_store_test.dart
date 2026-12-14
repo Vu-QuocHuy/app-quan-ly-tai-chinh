@@ -93,35 +93,6 @@ void main() {
       expect(store.totals.tokens, 2310);
     });
 
-    test('lastExtract lưu lần OCR gần nhất có token, bỏ qua lời gọi khác', () {
-      store.recordCall(AiLabCall(
-        action: 'extract',
-        durationMs: 1,
-        inputTokens: 2000,
-        outputTokens: 190,
-        thinkingTokens: 900,
-      ));
-      store.recordCall(AiLabCall(
-        action: 'chat',
-        durationMs: 1,
-        inputTokens: 50,
-      ));
-      store.recordCall(AiLabCall(action: 'extract', durationMs: 1));
-
-      expect(store.lastExtract?.thinkingTokens, 900);
-    });
-
-    test('lastExtract nhận cả extract_status khi OCR chạy bằng job', () {
-      store.recordCall(AiLabCall(
-        action: 'extract_status',
-        durationMs: 1,
-        inputTokens: 2000,
-        outputTokens: 190,
-        thinkingTokens: 0,
-      ));
-      expect(store.lastExtract?.inputTokens, 2000);
-    });
-
     test('recordTurn: tra cứu 0 lượt tiết kiệm 3 lượt so với B0', () {
       store.recordTurn(const AiLabTurn(
         messageId: 'm1',
@@ -186,17 +157,15 @@ void main() {
         durationMs: 1,
       ));
       store.fault = '429';
-      store.tamperExtractTotal = true;
       store.reset();
 
-      expect(notified, 5);
+      expect(notified, 4);
     });
 
     test('đặt lại cùng giá trị không thông báo thừa', () {
       var notified = 0;
       store.addListener(() => notified++);
       store.fault = null;
-      store.tamperExtractTotal = false;
       expect(notified, 0);
     });
 
@@ -214,17 +183,14 @@ void main() {
         durationMs: 1,
       ));
       store.fault = '500';
-      store.tamperExtractTotal = true;
 
       store.reset();
 
       expect(store.totals.llmCalls, 0);
       expect(store.totals.tokens, 0);
       expect(store.totals.savedLlmCalls, 0);
-      expect(store.lastExtract, isNull);
       expect(store.turnFor('m1'), isNull);
       expect(store.fault, isNull);
-      expect(store.tamperExtractTotal, isFalse);
     });
 
     test('failover của server được nhớ cho lượt chat hiện tại, đọc một lần', () {

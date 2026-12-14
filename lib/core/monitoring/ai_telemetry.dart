@@ -146,14 +146,6 @@ final class AiTelemetry {
     'assistant_command',
     'draft_transaction',
     'extract',
-    'extract_submit',
-  };
-
-  /// Job status polling and cancellations are bookkeeping, not AI work.
-  static const _bookkeepingActions = {
-    'extract_status',
-    'extract_cancel',
-    'extract_retry',
   };
 
   final AiTelemetryStore _store;
@@ -202,7 +194,6 @@ final class AiTelemetry {
     required bool succeeded,
     int? payloadBytes,
   }) {
-    if (_bookkeepingActions.contains(action)) return;
     final isLlm = llmActions.contains(action);
     final turn = _currentTurn;
     if (turn != null && !turn._ended) {
@@ -223,18 +214,6 @@ final class AiTelemetry {
       ),
     );
   }
-
-  /// TV1 – O4: a duplicate receipt was blocked before any network call.
-  void recordDuplicateBlocked({int? payloadBytes}) => record(
-    AiTelemetryEvent(
-      event: 'dedup_blocked',
-      feature: 'extract',
-      route: 'blocked',
-      payloadBytes: payloadBytes,
-      flagSet: _flagSet,
-      occurredAt: _clock().toUtc(),
-    ),
-  );
 
   /// TV2 – H3/H8: a request was answered on device with 0 cloud calls.
   void recordLocal(String feature, {Duration? duration}) => record(
@@ -388,13 +367,6 @@ final class AiTelemetry {
       fallbackCount: turns.where((event) => event.route == 'fallback').length,
       p50DurationMs: percentile(0.5),
       p95DurationMs: percentile(0.95),
-      duplicateBlockedCount: _events
-          .where(
-            (event) =>
-                event.event == 'dedup_blocked' &&
-                (flagSet == null || event.flagSet == flagSet),
-          )
-          .length,
     );
   }
 
@@ -431,7 +403,6 @@ final class AiTurnSummary {
     required this.fallbackCount,
     required this.p50DurationMs,
     required this.p95DurationMs,
-    required this.duplicateBlockedCount,
   });
 
   final int turnCount;
@@ -446,7 +417,4 @@ final class AiTurnSummary {
   /// M9 – chat latency.
   final int? p50DurationMs;
   final int? p95DurationMs;
-
-  /// M10 – receipts blocked before calling `extract`.
-  final int duplicateBlockedCount;
 }

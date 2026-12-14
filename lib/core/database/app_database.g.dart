@@ -458,6 +458,17 @@ class $InvoicesTable extends Invoices
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _sellerAddressMeta = const VerificationMeta(
+    'sellerAddress',
+  );
+  @override
+  late final GeneratedColumn<String> sellerAddress = GeneratedColumn<String>(
+    'seller_address',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _issuedAtMeta = const VerificationMeta(
     'issuedAt',
   );
@@ -681,6 +692,7 @@ class $InvoicesTable extends Invoices
     cloudId,
     sellerName,
     invoiceSymbol,
+    sellerAddress,
     issuedAt,
     currencyCode,
     subtotalMinor,
@@ -738,6 +750,15 @@ class $InvoicesTable extends Invoices
         invoiceSymbol.isAcceptableOrUnknown(
           data['invoice_symbol']!,
           _invoiceSymbolMeta,
+        ),
+      );
+    }
+    if (data.containsKey('seller_address')) {
+      context.handle(
+        _sellerAddressMeta,
+        sellerAddress.isAcceptableOrUnknown(
+          data['seller_address']!,
+          _sellerAddressMeta,
         ),
       );
     }
@@ -904,6 +925,10 @@ class $InvoicesTable extends Invoices
         DriftSqlType.string,
         data['${effectivePrefix}invoice_symbol'],
       ),
+      sellerAddress: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}seller_address'],
+      ),
       issuedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}issued_at'],
@@ -994,6 +1019,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
   final String? cloudId;
   final String sellerName;
   final String? invoiceSymbol;
+  final String? sellerAddress;
   final DateTime? issuedAt;
   final String currencyCode;
   final int subtotalMinor;
@@ -1018,6 +1044,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
     this.cloudId,
     required this.sellerName,
     this.invoiceSymbol,
+    this.sellerAddress,
     this.issuedAt,
     required this.currencyCode,
     required this.subtotalMinor,
@@ -1048,6 +1075,9 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
     map['seller_name'] = Variable<String>(sellerName);
     if (!nullToAbsent || invoiceSymbol != null) {
       map['invoice_symbol'] = Variable<String>(invoiceSymbol);
+    }
+    if (!nullToAbsent || sellerAddress != null) {
+      map['seller_address'] = Variable<String>(sellerAddress);
     }
     if (!nullToAbsent || issuedAt != null) {
       map['issued_at'] = Variable<DateTime>(issuedAt);
@@ -1093,6 +1123,9 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
       invoiceSymbol: invoiceSymbol == null && nullToAbsent
           ? const Value.absent()
           : Value(invoiceSymbol),
+      sellerAddress: sellerAddress == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sellerAddress),
       issuedAt: issuedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(issuedAt),
@@ -1137,6 +1170,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
       cloudId: serializer.fromJson<String?>(json['cloudId']),
       sellerName: serializer.fromJson<String>(json['sellerName']),
       invoiceSymbol: serializer.fromJson<String?>(json['invoiceSymbol']),
+      sellerAddress: serializer.fromJson<String?>(json['sellerAddress']),
       issuedAt: serializer.fromJson<DateTime?>(json['issuedAt']),
       currencyCode: serializer.fromJson<String>(json['currencyCode']),
       subtotalMinor: serializer.fromJson<int>(json['subtotalMinor']),
@@ -1166,6 +1200,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
       'cloudId': serializer.toJson<String?>(cloudId),
       'sellerName': serializer.toJson<String>(sellerName),
       'invoiceSymbol': serializer.toJson<String?>(invoiceSymbol),
+      'sellerAddress': serializer.toJson<String?>(sellerAddress),
       'issuedAt': serializer.toJson<DateTime?>(issuedAt),
       'currencyCode': serializer.toJson<String>(currencyCode),
       'subtotalMinor': serializer.toJson<int>(subtotalMinor),
@@ -1193,6 +1228,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
     Value<String?> cloudId = const Value.absent(),
     String? sellerName,
     Value<String?> invoiceSymbol = const Value.absent(),
+    Value<String?> sellerAddress = const Value.absent(),
     Value<DateTime?> issuedAt = const Value.absent(),
     String? currencyCode,
     int? subtotalMinor,
@@ -1219,6 +1255,9 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
     invoiceSymbol: invoiceSymbol.present
         ? invoiceSymbol.value
         : this.invoiceSymbol,
+    sellerAddress: sellerAddress.present
+        ? sellerAddress.value
+        : this.sellerAddress,
     issuedAt: issuedAt.present ? issuedAt.value : this.issuedAt,
     currencyCode: currencyCode ?? this.currencyCode,
     subtotalMinor: subtotalMinor ?? this.subtotalMinor,
@@ -1249,6 +1288,9 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
       invoiceSymbol: data.invoiceSymbol.present
           ? data.invoiceSymbol.value
           : this.invoiceSymbol,
+      sellerAddress: data.sellerAddress.present
+          ? data.sellerAddress.value
+          : this.sellerAddress,
       issuedAt: data.issuedAt.present ? data.issuedAt.value : this.issuedAt,
       currencyCode: data.currencyCode.present
           ? data.currencyCode.value
@@ -1296,6 +1338,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
           ..write('cloudId: $cloudId, ')
           ..write('sellerName: $sellerName, ')
           ..write('invoiceSymbol: $invoiceSymbol, ')
+          ..write('sellerAddress: $sellerAddress, ')
           ..write('issuedAt: $issuedAt, ')
           ..write('currencyCode: $currencyCode, ')
           ..write('subtotalMinor: $subtotalMinor, ')
@@ -1325,6 +1368,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
     cloudId,
     sellerName,
     invoiceSymbol,
+    sellerAddress,
     issuedAt,
     currencyCode,
     subtotalMinor,
@@ -1353,6 +1397,7 @@ class InvoiceRow extends DataClass implements Insertable<InvoiceRow> {
           other.cloudId == this.cloudId &&
           other.sellerName == this.sellerName &&
           other.invoiceSymbol == this.invoiceSymbol &&
+          other.sellerAddress == this.sellerAddress &&
           other.issuedAt == this.issuedAt &&
           other.currencyCode == this.currencyCode &&
           other.subtotalMinor == this.subtotalMinor &&
@@ -1379,6 +1424,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
   final Value<String?> cloudId;
   final Value<String> sellerName;
   final Value<String?> invoiceSymbol;
+  final Value<String?> sellerAddress;
   final Value<DateTime?> issuedAt;
   final Value<String> currencyCode;
   final Value<int> subtotalMinor;
@@ -1404,6 +1450,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
     this.cloudId = const Value.absent(),
     this.sellerName = const Value.absent(),
     this.invoiceSymbol = const Value.absent(),
+    this.sellerAddress = const Value.absent(),
     this.issuedAt = const Value.absent(),
     this.currencyCode = const Value.absent(),
     this.subtotalMinor = const Value.absent(),
@@ -1430,6 +1477,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
     this.cloudId = const Value.absent(),
     required String sellerName,
     this.invoiceSymbol = const Value.absent(),
+    this.sellerAddress = const Value.absent(),
     this.issuedAt = const Value.absent(),
     this.currencyCode = const Value.absent(),
     this.subtotalMinor = const Value.absent(),
@@ -1461,6 +1509,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
     Expression<String>? cloudId,
     Expression<String>? sellerName,
     Expression<String>? invoiceSymbol,
+    Expression<String>? sellerAddress,
     Expression<DateTime>? issuedAt,
     Expression<String>? currencyCode,
     Expression<int>? subtotalMinor,
@@ -1487,6 +1536,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
       if (cloudId != null) 'cloud_id': cloudId,
       if (sellerName != null) 'seller_name': sellerName,
       if (invoiceSymbol != null) 'invoice_symbol': invoiceSymbol,
+      if (sellerAddress != null) 'seller_address': sellerAddress,
       if (issuedAt != null) 'issued_at': issuedAt,
       if (currencyCode != null) 'currency_code': currencyCode,
       if (subtotalMinor != null) 'subtotal_minor': subtotalMinor,
@@ -1515,6 +1565,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
     Value<String?>? cloudId,
     Value<String>? sellerName,
     Value<String?>? invoiceSymbol,
+    Value<String?>? sellerAddress,
     Value<DateTime?>? issuedAt,
     Value<String>? currencyCode,
     Value<int>? subtotalMinor,
@@ -1541,6 +1592,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
       cloudId: cloudId ?? this.cloudId,
       sellerName: sellerName ?? this.sellerName,
       invoiceSymbol: invoiceSymbol ?? this.invoiceSymbol,
+      sellerAddress: sellerAddress ?? this.sellerAddress,
       issuedAt: issuedAt ?? this.issuedAt,
       currencyCode: currencyCode ?? this.currencyCode,
       subtotalMinor: subtotalMinor ?? this.subtotalMinor,
@@ -1578,6 +1630,9 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
     }
     if (invoiceSymbol.present) {
       map['invoice_symbol'] = Variable<String>(invoiceSymbol.value);
+    }
+    if (sellerAddress.present) {
+      map['seller_address'] = Variable<String>(sellerAddress.value);
     }
     if (issuedAt.present) {
       map['issued_at'] = Variable<DateTime>(issuedAt.value);
@@ -1649,6 +1704,7 @@ class InvoicesCompanion extends UpdateCompanion<InvoiceRow> {
           ..write('cloudId: $cloudId, ')
           ..write('sellerName: $sellerName, ')
           ..write('invoiceSymbol: $invoiceSymbol, ')
+          ..write('sellerAddress: $sellerAddress, ')
           ..write('issuedAt: $issuedAt, ')
           ..write('currencyCode: $currencyCode, ')
           ..write('subtotalMinor: $subtotalMinor, ')
@@ -8070,6 +8126,7 @@ typedef $$InvoicesTableCreateCompanionBuilder =
       Value<String?> cloudId,
       required String sellerName,
       Value<String?> invoiceSymbol,
+      Value<String?> sellerAddress,
       Value<DateTime?> issuedAt,
       Value<String> currencyCode,
       Value<int> subtotalMinor,
@@ -8097,6 +8154,7 @@ typedef $$InvoicesTableUpdateCompanionBuilder =
       Value<String?> cloudId,
       Value<String> sellerName,
       Value<String?> invoiceSymbol,
+      Value<String?> sellerAddress,
       Value<DateTime?> issuedAt,
       Value<String> currencyCode,
       Value<int> subtotalMinor,
@@ -8272,6 +8330,11 @@ class $$InvoicesTableFilterComposer
 
   ColumnFilters<String> get invoiceSymbol => $composableBuilder(
     column: $table.invoiceSymbol,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sellerAddress => $composableBuilder(
+    column: $table.sellerAddress,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8544,6 +8607,11 @@ class $$InvoicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get sellerAddress => $composableBuilder(
+    column: $table.sellerAddress,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get issuedAt => $composableBuilder(
     column: $table.issuedAt,
     builder: (column) => ColumnOrderings(column),
@@ -8680,6 +8748,11 @@ class $$InvoicesTableAnnotationComposer
 
   GeneratedColumn<String> get invoiceSymbol => $composableBuilder(
     column: $table.invoiceSymbol,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sellerAddress => $composableBuilder(
+    column: $table.sellerAddress,
     builder: (column) => column,
   );
 
@@ -8943,6 +9016,7 @@ class $$InvoicesTableTableManager
                 Value<String?> cloudId = const Value.absent(),
                 Value<String> sellerName = const Value.absent(),
                 Value<String?> invoiceSymbol = const Value.absent(),
+                Value<String?> sellerAddress = const Value.absent(),
                 Value<DateTime?> issuedAt = const Value.absent(),
                 Value<String> currencyCode = const Value.absent(),
                 Value<int> subtotalMinor = const Value.absent(),
@@ -8968,6 +9042,7 @@ class $$InvoicesTableTableManager
                 cloudId: cloudId,
                 sellerName: sellerName,
                 invoiceSymbol: invoiceSymbol,
+                sellerAddress: sellerAddress,
                 issuedAt: issuedAt,
                 currencyCode: currencyCode,
                 subtotalMinor: subtotalMinor,
@@ -8995,6 +9070,7 @@ class $$InvoicesTableTableManager
                 Value<String?> cloudId = const Value.absent(),
                 required String sellerName,
                 Value<String?> invoiceSymbol = const Value.absent(),
+                Value<String?> sellerAddress = const Value.absent(),
                 Value<DateTime?> issuedAt = const Value.absent(),
                 Value<String> currencyCode = const Value.absent(),
                 Value<int> subtotalMinor = const Value.absent(),
@@ -9020,6 +9096,7 @@ class $$InvoicesTableTableManager
                 cloudId: cloudId,
                 sellerName: sellerName,
                 invoiceSymbol: invoiceSymbol,
+                sellerAddress: sellerAddress,
                 issuedAt: issuedAt,
                 currencyCode: currencyCode,
                 subtotalMinor: subtotalMinor,

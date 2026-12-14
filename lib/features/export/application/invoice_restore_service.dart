@@ -358,6 +358,7 @@ abstract final class InvoiceRestoreParser {
       id: _requiredString(map, 'id'),
       sellerName: _requiredString(map, 'sellerName'),
       invoiceSymbol: _optionalString(map, 'invoiceSymbol'),
+      sellerAddress: _optionalString(map, 'sellerAddress'),
       issuedAt: _optionalDate(map, 'issuedAt'),
       currencyCode: _requiredString(map, 'currencyCode'),
       subtotalMinor: _requiredInt(map, 'subtotalMinor'),

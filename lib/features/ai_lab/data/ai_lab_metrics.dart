@@ -14,7 +14,6 @@ Map<String, Object?> buildAiLabMetrics({
   required Set<AiOptimizationFlag> flags,
   required String? serverFlagSet,
   required AiLabTotals totals,
-  required AiLabCall? lastExtract,
   required List<AiLabTurn> turns,
   required List<AiLabCall> calls,
 }) {
@@ -43,17 +42,7 @@ Map<String, Object?> buildAiLabMetrics({
       'savedLlmCalls': totals.savedLlmCalls,
       'costUsd': totals.costUsd,
       'savedUsd': totals.savedUsd,
-      'savedOcrCalls': totals.savedOcrCalls,
     },
-    'lastExtract': lastExtract == null
-        ? null
-        : <String, Object?>{
-            'inputTokens': lastExtract.inputTokens,
-            'thinkingTokens': lastExtract.thinkingTokens,
-            'outputTokens': lastExtract.outputTokens,
-            'durationMs': lastExtract.durationMs,
-            'provider': lastExtract.provider,
-          },
     'turns': [
       for (final turn in turns)
         <String, Object?>{

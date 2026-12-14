@@ -21,18 +21,6 @@ enum AppFeatureFlag {
 /// optimized build (B1). Rows live in `public.app_feature_flags`; the server
 /// evaluates the same keys in `supabase/functions/_shared/ai_platform.ts`.
 enum AiOptimizationFlag {
-  /// TV1 – O1/O3: Gemini `thinkingLevel: low` + `maxOutputTokens` (server).
-  extractThinkingLow('ai.extract.thinking_low'),
-
-  /// TV1 – O2: resize receipts to 1600 px before upload (client).
-  extractImage1600('ai.extract.image_1600'),
-
-  /// TV1 – O4: hash + duplicate check before calling `extract` (client).
-  extractPrecheckDedup('ai.extract.precheck_dedup'),
-
-  /// TV1 – O5: arithmetic validator instead of fixed confidence (client).
-  extractValidator('ai.extract.validator'),
-
   /// TV2 – H3: answer standard lookups locally, 0 LLM calls (client).
   chatLocalRouter('ai.chat.local_router'),
 

@@ -26,7 +26,7 @@ void main() {
     );
 
     expect(headers['x-finmi-flags'], isNot(contains('=1')));
-    expect(headers['x-finmi-flags']!.split(','), hasLength(10));
+    expect(headers['x-finmi-flags']!.split(','), hasLength(6));
   });
 
   test('release builds never send debug headers', () {

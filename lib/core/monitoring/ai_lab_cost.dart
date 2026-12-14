@@ -5,21 +5,6 @@ import 'package:flutter/services.dart';
 
 import 'ai_lab_store.dart';
 
-/// Tokens of one baseline (B0) request, used to price what an optimisation
-/// saved.
-@immutable
-final class AiLabTokenBaseline {
-  const AiLabTokenBaseline({
-    this.inputTokens,
-    this.thinkingTokens = 0,
-    this.outputTokens,
-  });
-
-  final int? inputTokens;
-  final int thinkingTokens;
-  final int? outputTokens;
-}
-
 /// Prices and baselines for the AI Lab cost line, read from
 /// `assets/ai_lab/pricing.json`. Every value may be missing: the overlay then
 /// shows no cost instead of inventing one.
@@ -29,7 +14,6 @@ final class AiLabPricing {
     this.inputUsdPerMillion,
     this.outputUsdPerMillion,
     this.vndPerUsd,
-    this.ocrBaseline,
     this.chatInputTokensPerCall,
     this.chatOutputTokensPerCall,
   });
@@ -45,20 +29,11 @@ final class AiLabPricing {
     }
 
     final prices = section('usd_per_million_tokens');
-    final ocr = section('ocr_baseline_b0');
     final chat = section('chat_baseline_b0');
-    final hasOcr = ocr.isNotEmpty;
     return AiLabPricing(
       inputUsdPerMillion: number(prices['input']),
       outputUsdPerMillion: number(prices['output']),
       vndPerUsd: number(root['vnd_per_usd']),
-      ocrBaseline: hasOcr
-          ? AiLabTokenBaseline(
-              inputTokens: integer(ocr['input_tokens']),
-              thinkingTokens: integer(ocr['thinking_tokens']) ?? 0,
-              outputTokens: integer(ocr['output_tokens']),
-            )
-          : null,
       chatInputTokensPerCall: integer(chat['input_tokens_per_call']),
       chatOutputTokensPerCall: integer(chat['output_tokens_per_call']),
     );
@@ -69,7 +44,6 @@ final class AiLabPricing {
   /// Output price; thinking tokens are billed at this price too.
   final double? outputUsdPerMillion;
   final double? vndPerUsd;
-  final AiLabTokenBaseline? ocrBaseline;
   final int? chatInputTokensPerCall;
   final int? chatOutputTokensPerCall;
 
@@ -107,17 +81,6 @@ class AiLabCostModel {
     thinking: call.thinkingTokens,
     output: call.outputTokens,
   );
-
-  /// What one B0 OCR image costs (published TV1 token split).
-  double? get ocrBaselineUsd {
-    final baseline = pricing.ocrBaseline;
-    if (baseline == null) return null;
-    return _usd(
-      input: baseline.inputTokens,
-      thinking: baseline.thinkingTokens,
-      output: baseline.outputTokens,
-    );
-  }
 
   /// What one B0 chat LLM call costs, once measured (T3.3).
   double? get chatCallUsd {
