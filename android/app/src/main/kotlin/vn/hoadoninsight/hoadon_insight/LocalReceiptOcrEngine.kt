@@ -50,7 +50,16 @@ private class BoxRecognition(val text: String, val confidence: Double)
  *   1) PP-OCRv6_tiny_det.onnx (~1.70 MB) — DBNet text-line detection
  *   2) viesvtr_int8_static.onnx (~7.63 MB) — Vietnamese CTC text-line recognition
  */
-class LocalReceiptOcrEngine(private val context: Context) {
+/**
+ * [threads] is the ONNX Runtime intra-op thread count of every session. A
+ * non-null [recModelFile] replaces the bundled INT8 recognizer (the device
+ * benchmark uses it to compare FP32/FP16/INT8 files pushed with adb).
+ */
+class LocalReceiptOcrEngine(
+    private val context: Context,
+    private val threads: Int = 4,
+    private val recModelFile: File? = null,
+) {
 
     companion object {
         private const val DET_ASSET = "ocr/ppocrv6_tiny_det.onnx"
@@ -86,7 +95,10 @@ class LocalReceiptOcrEngine(private val context: Context) {
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
     @Volatile private var detSession: OrtSession? = null
     @Volatile private var recSession: OrtSession? = null
-    private val kieEngine = LocalReceiptKieEngine(context)
+    private val kieEngine = LocalReceiptKieEngine(context, threads)
+    private val modelName: String = recModelFile?.let {
+        "ppocrv6_tiny_det+${it.nameWithoutExtension}+layout_kie_int8"
+    } ?: MODEL_NAME
     private val initLock = Any()
     @Volatile private var closed = false
     // Cancel flag of the request being processed (requests run one at a time).
@@ -103,15 +115,15 @@ class LocalReceiptOcrEngine(private val context: Context) {
                 val detFile = copyAssetToCache(DET_ASSET, "ppocrv6_tiny_det.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(4)
+                    setIntraOpNumThreads(threads)
                 }
                 detSession = env.createSession(detFile.absolutePath, opts)
             }
             if (recSession == null) {
-                val recFile = copyAssetToCache(REC_ASSET, "viesvtr_int8_static.onnx")
+                val recFile = recModelFile ?: copyAssetToCache(REC_ASSET, "viesvtr_int8_static.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(4)
+                    setIntraOpNumThreads(threads)
                 }
                 recSession = env.createSession(recFile.absolutePath, opts)
             }
@@ -211,7 +223,7 @@ class LocalReceiptOcrEngine(private val context: Context) {
                 imageHeight = working.height,
                 detMs = detNanos / 1_000_000L,
                 recMs = recNanos / 1_000_000L,
-                modelName = MODEL_NAME,
+                modelName = modelName,
                 lines = finalLines,
                 rotation = rotation,
                 kieMs = kieMs,

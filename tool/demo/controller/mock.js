@@ -55,9 +55,10 @@
       var pick = rand();
       var action = pick < 0.5 ? 'chat' : pick < 0.7 ? 'assistant_command' : pick < 0.9 ? 'extract' : 'classify';
       var failover = flags['ai.router.failover'] ? rand() > 0.85 : rand() > 0.97;
-      var thinking = action === 'extract' ? (flags['ai.extract.thinking_low'] ? 0 : 1200 + Math.round(rand() * 600)) : null;
+      // Receipts are read on device now; a cloud extract is the rare fallback.
+      var thinking = action === 'extract' ? 0 : null;
       var inTok = action === 'extract'
-        ? (flags['ai.extract.image_1600'] ? 1500 : 2500) + Math.round(rand() * 300)
+        ? 1500 + Math.round(rand() * 300)
         : (flags['ai.chat.prompt_v2'] ? 500 : 900) + Math.round(rand() * 200);
       return {
         action: action,
@@ -89,7 +90,6 @@
       p.tokens += (c.inputTokens || 0) + (c.outputTokens || 0) + (c.thinkingTokens || 0);
       p.costUsd += 0.0004 * (t.llmCalls + 1);
       if (p.flags['ai.chat.local_router'] && t.route === 'local') { p.saved += 1; p.savedUsd += 0.0004; }
-      if (p.flags['ai.extract.precheck_dedup'] && rand() > 0.9) { p.savedOcr += 1; }
       if (c.action === 'extract') p.extractSeen = true;
     }
 

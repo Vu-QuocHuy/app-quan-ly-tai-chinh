@@ -6,6 +6,9 @@ In bảng Markdown (dấu phẩy thập phân kiểu Việt) ra stdout.
 Cột CSV (cố định, do AiLabBatchRunner xuất):
 question_id,group,flag_profile,run,route,llm_calls,cloud_calls,duration_ms,
 contains_expected,misrouted_write
+Cột tùy chọn (bản đo trên máy thêm vào; CSV cũ không có vẫn đọc được):
+input_tokens,output_tokens,thinking_tokens,cached_tokens,truncated_calls,
+failover,provider. Token chỉ có khi server bật AI_EXPOSE_USAGE_META=true.
 """
 
 import csv
@@ -17,7 +20,15 @@ COLUMNS = (
     "question_id", "group", "flag_profile", "run", "route", "llm_calls",
     "cloud_calls", "duration_ms", "contains_expected", "misrouted_write",
 )
+OPTIONAL_COLUMNS = (
+    "input_tokens", "output_tokens", "thinking_tokens", "cached_tokens",
+    "truncated_calls", "failover", "provider",
+)
 _INT_COLUMNS = ("llm_calls", "cloud_calls", "duration_ms")
+_OPTIONAL_INT_COLUMNS = (
+    "input_tokens", "output_tokens", "thinking_tokens", "cached_tokens",
+    "truncated_calls",
+)
 
 
 def percentile(values: Iterable[float], p: float):
@@ -47,6 +58,9 @@ def read_rows(handle: TextIO) -> list[dict]:
                 raise ValueError(
                     f"dòng {number}: cột {column} không phải số nguyên: {row[column]!r}"
                 ) from None
+        for column in _OPTIONAL_INT_COLUMNS:
+            value = (row.get(column) or "").strip()
+            row[column] = int(value) if value else None
         rows.append(row)
     return rows
 
@@ -78,8 +92,33 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
                 sum(r["contains_expected"] == "true" for r in checked) / len(checked)
                 if checked else None
             ),
+            **_token_summary(items),
         }
     return result
+
+
+def _token_summary(items: list[dict]) -> dict:
+    """Token theo câu hỏi. Câu trả lời trên máy (0 lượt gọi) tính 0 token."""
+    cloud = [r for r in items if r["llm_calls"] > 0]
+    reported = [r for r in cloud if r.get("input_tokens") is not None]
+
+    def total(row):
+        return sum(row.get(c) or 0 for c in ("input_tokens", "output_tokens", "thinking_tokens"))
+
+    per_question = [0 if r["llm_calls"] == 0 else total(r) for r in items
+                    if r["llm_calls"] == 0 or r.get("input_tokens") is not None]
+    input_sum = sum(r["input_tokens"] for r in reported)
+    cached_sum = sum(r.get("cached_tokens") or 0 for r in reported)
+    return {
+        "token_reported_turns": len(reported),
+        "cloud_turns": len(cloud),
+        "avg_tokens_per_question": _mean(per_question) if reported else None,
+        "avg_input_tokens_cloud": _mean([r["input_tokens"] for r in reported]),
+        "avg_output_tokens_cloud": _mean([(r.get("output_tokens") or 0) for r in reported]),
+        "cached_share": cached_sum / input_sum if input_sum else None,
+        "truncated_turns": sum((r.get("truncated_calls") or 0) > 0 for r in items),
+        "failover_turns": sum(r.get("failover") == "true" for r in items),
+    }
 
 
 def _fmt(value, digits=2, percent=False) -> str:
@@ -102,6 +141,20 @@ def to_markdown(summary: dict[str, dict]) -> str:
             f"| {_fmt(s['lookup_avg_llm_calls'])} | {_fmt(s['m7_local_rate'], percent=True)} "
             f"| {_fmt(s['m9_p50_ms'], 0)} | {_fmt(s['m9_p95_ms'], 0)} "
             f"| {s['misrouted_writes']} | {_fmt(s['contains_expected_rate'], percent=True)} |"
+        )
+    lines += [
+        "",
+        "| Cấu hình | Lượt có token / lượt gọi mạng | Token TB mỗi câu (cục bộ = 0) "
+        "| Token vào TB (lượt gọi mạng) | Token ra TB | Tỉ lệ token vào lấy từ cache "
+        "| Lượt bị cắt | Lượt chuyển dự phòng |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for profile, s in summary.items():
+        lines.append(
+            f"| {profile} | {s['token_reported_turns']}/{s['cloud_turns']} "
+            f"| {_fmt(s['avg_tokens_per_question'], 0)} | {_fmt(s['avg_input_tokens_cloud'], 0)} "
+            f"| {_fmt(s['avg_output_tokens_cloud'], 0)} | {_fmt(s['cached_share'], percent=True)} "
+            f"| {s['truncated_turns']} | {s['failover_turns']} |"
         )
     return "\n".join(lines)
 

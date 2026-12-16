@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:http/http.dart' as http;
 
+import '../../features/ai_lab/ai_lab_config.dart';
 import '../config/ai_flag_overrides.dart';
 import '../errors/app_exception.dart';
 import '../monitoring/ai_lab_store.dart';
@@ -45,7 +45,7 @@ class SupabaseFunctionClient {
         headers: functionName == 'ai-api'
             ? aiDebugHeaders(
                 flagsHeader: AiFlagOverrides.instance.headerValue,
-                debug: kDebugMode,
+                debug: AiLabConfig.tooling,
                 fault: AiLabStore.instance.fault,
               )
             : null,
@@ -64,7 +64,7 @@ class SupabaseFunctionClient {
     } on http.RequestAbortedException {
       throw const RequestCancelledException();
     } on Object catch (error) {
-      if (kDebugMode && functionErrorCode(error) == 'AI_DEGRADED') {
+      if (AiLabConfig.tooling && functionErrorCode(error) == 'AI_DEGRADED') {
         AiLabStore.instance.markDegraded();
       }
       throw NetworkException(errorMessage, cause: error);
@@ -78,7 +78,7 @@ class SupabaseFunctionClient {
           succeeded: succeeded,
           payloadBytes: _approximatePayloadBytes(body),
         );
-        if (kDebugMode) {
+        if (AiLabConfig.tooling) {
           // AI Lab: server `_meta` (tokens, provider, flag set) when exposed.
           AiLabStore.instance.recordCall(
             AiLabCall.fromMeta(

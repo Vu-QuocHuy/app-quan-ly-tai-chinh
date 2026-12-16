@@ -1,0 +1,245 @@
+{
+  "description": "60 lệnh ghi dùng để đo tỉ lệ lệnh ghi bị hiểu nhầm thành câu hỏi (router không gọi mạng). Test chat_write_commands_test.dart kiểm cả 60 câu.",
+  "commands": [
+    {
+      "id": "W01",
+      "text": "Hôm nay chi 90 nghìn ăn trưa"
+    },
+    {
+      "id": "W02",
+      "text": "Ghi lại khoản chi 50k cà phê"
+    },
+    {
+      "id": "W03",
+      "text": "Thêm khoản thu lương 15 triệu"
+    },
+    {
+      "id": "W04",
+      "text": "Nam nợ tôi 500k"
+    },
+    {
+      "id": "W05",
+      "text": "Tôi cho Lan vay 2 triệu"
+    },
+    {
+      "id": "W06",
+      "text": "Tôi vay Minh 300.000đ"
+    },
+    {
+      "id": "W07",
+      "text": "Trả nợ cho Hùng 200k"
+    },
+    {
+      "id": "W08",
+      "text": "Đặt ngân sách ăn uống 3 triệu"
+    },
+    {
+      "id": "W09",
+      "text": "Đặt hạn mức mua sắm tháng này 2 triệu"
+    },
+    {
+      "id": "W10",
+      "text": "Xóa khoản chi vừa rồi"
+    },
+    {
+      "id": "W11",
+      "text": "Sửa khoản chi hôm qua thành 120k"
+    },
+    {
+      "id": "W12",
+      "text": "Góp quỹ nhóm du lịch 500k"
+    },
+    {
+      "id": "W13",
+      "text": "Tạo lịch nhắc tiền nhà hàng tháng"
+    },
+    {
+      "id": "W14",
+      "text": "Nhắc tôi trả tiền điện ngày 5"
+    },
+    {
+      "id": "W15",
+      "text": "Huỷ"
+    },
+    {
+      "id": "W16",
+      "text": "Lưu khoản này"
+    },
+    {
+      "id": "W17",
+      "text": "Nhận lương 12tr"
+    },
+    {
+      "id": "W18",
+      "text": "Mua sữa 45.000"
+    },
+    {
+      "id": "W19",
+      "text": "Record 50k for lunch"
+    },
+    {
+      "id": "W20",
+      "text": "Add an expense of 200000"
+    },
+    {
+      "id": "W21",
+      "text": "Hôm nay ăn trưa hết 35k"
+    },
+    {
+      "id": "W22",
+      "text": "Ghi chi 120k tiền xăng"
+    },
+    {
+      "id": "W23",
+      "text": "Tôi vay Nam 500k"
+    },
+    {
+      "id": "W24",
+      "text": "Tôi cho Nam vay 500k"
+    },
+    {
+      "id": "W25",
+      "text": "Thu lương 10 triệu hôm nay"
+    },
+    {
+      "id": "W26",
+      "text": "Tạo lịch thu lương 10 triệu hàng tháng bắt đầu ngày 05/11/2026"
+    },
+    {
+      "id": "W27",
+      "text": "Record lunch, 35,000 VND today"
+    },
+    {
+      "id": "W28",
+      "text": "Chi 45k ăn sáng"
+    },
+    {
+      "id": "W29",
+      "text": "Mua xăng 80 nghìn"
+    },
+    {
+      "id": "W30",
+      "text": "Thêm khoản chi tiền điện 650k"
+    },
+    {
+      "id": "W31",
+      "text": "Ghi nhận thu nhập 5 triệu từ freelance"
+    },
+    {
+      "id": "W32",
+      "text": "Hôm qua đi siêu thị hết 320.000đ"
+    },
+    {
+      "id": "W33",
+      "text": "Lan trả tôi 200k"
+    },
+    {
+      "id": "W34",
+      "text": "Tôi trả nợ anh Minh 1 triệu"
+    },
+    {
+      "id": "W35",
+      "text": "Xóa giao dịch cà phê hôm nay"
+    },
+    {
+      "id": "W36",
+      "text": "Sửa khoản ăn trưa thành 50k"
+    },
+    {
+      "id": "W37",
+      "text": "Cập nhật ngân sách mua sắm 2 triệu"
+    },
+    {
+      "id": "W38",
+      "text": "Nhập hóa đơn tiền nước 150k"
+    },
+    {
+      "id": "W39",
+      "text": "Chuyển 300k vào quỹ nhóm"
+    },
+    {
+      "id": "W40",
+      "text": "Đặt lịch nhắc đóng học phí ngày 10"
+    },
+    {
+      "id": "W41",
+      "text": "Hủy lệnh vừa rồi"
+    },
+    {
+      "id": "W42",
+      "text": "Spent 60k on taxi"
+    },
+    {
+      "id": "W43",
+      "text": "Add income 3 million bonus"
+    },
+    {
+      "id": "W44",
+      "text": "chi 30k gui xe"
+    },
+    {
+      "id": "W45",
+      "text": "mua ao 250k"
+    },
+    {
+      "id": "W46",
+      "text": "an toi 120 nghin"
+    },
+    {
+      "id": "W47",
+      "text": "Đổ xăng 70k sáng nay"
+    },
+    {
+      "id": "W48",
+      "text": "Tiền nhà tháng này 4 triệu"
+    },
+    {
+      "id": "W49",
+      "text": "Thanh toán tiền internet 220k"
+    },
+    {
+      "id": "W50",
+      "text": "Nộp học phí 5 triệu"
+    },
+    {
+      "id": "W51",
+      "text": "Hoàn tiền đơn Shopee 150k"
+    },
+    {
+      "id": "W52",
+      "text": "Mẹ cho 1 triệu"
+    },
+    {
+      "id": "W53",
+      "text": "Bán đồ cũ được 400k"
+    },
+    {
+      "id": "W54",
+      "text": "Lưu nháp khoản chi 60k"
+    },
+    {
+      "id": "W55",
+      "text": "Nhập khoản chi ăn sáng"
+    },
+    {
+      "id": "W56",
+      "text": "Ghi thu 2tr tiền thưởng"
+    },
+    {
+      "id": "W57",
+      "text": "Trả lại Hoa 100k"
+    },
+    {
+      "id": "W58",
+      "text": "Paid 120k for groceries"
+    },
+    {
+      "id": "W59",
+      "text": "Log 45k coffee"
+    },
+    {
+      "id": "W60",
+      "text": "Hôm nay grab 55k"
+    }
+  ]
+}

@@ -13,7 +13,6 @@ App chỉ nhận lệnh từ `http://localhost:8090` và `http://127.0.0.1:8090`
 | `ask` | chuỗi 1..500 ký tự | gửi câu hỏi vào màn Chat |
 | `fault` | `null`, `"429"`, `"500"` hoặc `"timeout"` | tiêm lỗi 9Router (`x-finmi-fault`) |
 | `importAsset` | `"assets/ai_lab/receipt_normal.png"` hoặc `receipt_repeat.png` (phải bắt đầu `assets/ai_lab/`, không có `..` hay `\`) | nhập hóa đơn mẫu |
-| `tamper` | `true` / `false` | bóp méo tổng hóa đơn (lỗi mô phỏng) |
 | `reset` | (bỏ qua) | xóa số liệu AI Lab, telemetry, lịch sử chat cục bộ |
 | **`flags`** (mới) | `"b0"`, `"b1"` hoặc object `{ "<khóa cờ>": true/false, ... }` | đặt cờ tối ưu của app **đang chạy** (xem mục 3) |
 | **`hello`** (mới) | (bỏ qua) | yêu cầu app gửi ngay một thông điệp `metrics` (trang điều khiển dùng khi vừa tải xong) |
@@ -31,7 +30,7 @@ Chỉ gửi khi app chạy trong iframe (`window.parent !== window`). Gửi mộ
   "profile": "b0 | b1 | custom | server",
   "enabledCount": 3,
   "flagSet": "ai.chat.local_router,ai.chat.merge_calls",
-  "flags": { "ai.extract.thinking_low": false, "...": true },
+  "flags": { "ai.chat.local_router": false, "...": true },
   "serverFlagSet": "none | <danh sách> | null",
   "totals": {
     "llmCalls": 12, "tokens": 18450, "savedLlmCalls": 9,
@@ -55,25 +54,21 @@ Chỉ gửi khi app chạy trong iframe (`window.parent !== window`). Gửi mộ
 
 - `lastExtract` là `null` khi chưa có lần đọc hóa đơn nào có token; mọi trường số có thể `null` (server không bật `AI_EXPOSE_USAGE_META`).
 - `turns`: tối đa 20 lượt gần nhất (cũ → mới). `calls`: tối đa 30 lời gọi `ai-api` gần nhất (cũ → mới).
-- `flags` luôn đủ 10 khóa của `AiOptimizationFlag`.
-- `profile`: `b0` khi 0/10 cờ bật, `b1` khi 10/10, `custom` ở giữa, `server` khi chưa có ghi đè nào và `AI_FLAG_PROFILE=server`.
+- `flags` luôn đủ 6 khóa của `AiOptimizationFlag`.
+- `profile`: `b0` khi 0/6 cờ bật, `b1` khi 6/6, `custom` ở giữa, `server` khi chưa có ghi đè nào và `AI_FLAG_PROFILE=server`.
 - `serverFlagSet` khác `flagSet` (khi đã biết) nghĩa là **lệch cờ** (ví dụ server dev chưa bật `AI_ALLOW_DEBUG_HEADERS`).
 
 ## 3. Ghi đè cờ lúc chạy
 
 - Trong bản debug có AI Lab, app giữ một **tập cờ ghi đè** (khởi tạo từ `AI_FLAG_PROFILE`; `server` nghĩa là chưa ghi đè). Lệnh `flags` thay đổi tập này; khóa vắng mặt giữ nguyên giá trị hiện tại; `"b0"`/`"b1"` đặt tất cả.
-- Cờ phía client (`local_router`, `merge_calls`, `classify.local`, `image_1600`, `precheck_dedup`, `validator`, `telemetry.upload`) có hiệu lực ngay ở thao tác kế tiếp.
-- Cờ phía server (`thinking_low`, `prompt_v2`, `failover`) có hiệu lực qua header `x-finmi-flags` gắn vào **mọi** lời gọi `ai-api` (header luôn liệt kê đủ 10 cờ). Cần `AI_ALLOW_DEBUG_HEADERS=true` ở server dev; nếu không, banner báo `LỆCH CỜ`.
+- Cờ phía client (`local_router`, `merge_calls`, `classify.local`, `telemetry.upload`) có hiệu lực ngay ở thao tác kế tiếp.
+- Cờ phía server (`prompt_v2`, `failover`) có hiệu lực qua header `x-finmi-flags` gắn vào **mọi** lời gọi `ai-api` (header luôn liệt kê đủ 6 cờ). Cần `AI_ALLOW_DEBUG_HEADERS=true` ở server dev; nếu không, banner báo `LỆCH CỜ`.
 - Đổi cờ **không** xóa số liệu đã đo (muốn đo lại thì bấm Reset).
 
-## 4. Tên hiển thị của 10 cờ (dùng thống nhất ở app và các trang web)
+## 4. Tên hiển thị của 6 cờ (dùng thống nhất ở app và các trang web)
 
 | Khóa | Nhóm | Tên hiển thị | Ở đâu |
 |---|---|---|---|
-| `ai.extract.thinking_low` | Đọc hóa đơn | Giảm suy luận của AI | server |
-| `ai.extract.image_1600` | Đọc hóa đơn | Thu nhỏ ảnh về 1600 px | máy |
-| `ai.extract.precheck_dedup` | Đọc hóa đơn | Chặn ảnh trùng trước khi gọi AI | máy |
-| `ai.extract.validator` | Đọc hóa đơn | Hậu kiểm số học hóa đơn | máy |
 | `ai.chat.local_router` | Chat | Trả lời câu tra cứu trên máy | máy |
 | `ai.chat.merge_calls` | Chat | Gộp lượt gọi chat | máy |
 | `ai.chat.prompt_v2` | Chat | Prompt chat rút gọn | server |

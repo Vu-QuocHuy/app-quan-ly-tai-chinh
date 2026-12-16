@@ -38,7 +38,11 @@ data class LocalSpeechResult(
  *      - `voice/tokens.txt`                  (20 KB, 2,000 Vietnamese SentencePiece BPE tokens)
  *   3) Pure-Kotlin Kaldi 80-bin Log-Mel Fbank (Povey window, preemph 0.97, 512-pt Radix-2 FFT).
  */
-class LocalSpeechToTextEngine(private val context: Context) {
+/** [encoderThreads] is the ONNX Runtime thread count of the Zipformer encoder. */
+class LocalSpeechToTextEngine(
+    private val context: Context,
+    private val encoderThreads: Int = 4,
+) {
 
     companion object {
         private const val VAD_ASSET = "voice/silero_vad.onnx"
@@ -134,7 +138,7 @@ class LocalSpeechToTextEngine(private val context: Context) {
                 val f = copyAssetToCache(ENC_ASSET, "zipformer_encoder_int8.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(4)
+                    setIntraOpNumThreads(encoderThreads)
                 }
                 encSession = env.createSession(f.absolutePath, opts)
             }

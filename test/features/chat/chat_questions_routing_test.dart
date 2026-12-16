@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoadon_insight/features/chat/domain/chat_routing_rules.dart';
 
-/// Keeps `tool/benchmark/chat_questions_40.json` in step with TV2's router.
+/// Keeps the chat benchmark sets in `tool/benchmark/` in step with the router.
 ///
 /// `local`   = `localIntent` answers it on device (0 LLM calls);
 /// `cloud`   = read-only question, goes straight to `chat` (assistant_command
@@ -13,57 +13,76 @@ import 'package:hoadon_insight/features/chat/domain/chat_routing_rules.dart';
 ///
 /// If a rule change makes one of these fail, decide whether the new route is
 /// intended and then update the JSON (and re-run the benchmark for that
-/// question). Q34 records a known gap: "thu nhập" contains the write marker
-/// "nhập", so it never takes the local route.
+/// question).
 String _route(String question) {
   if (ChatRoutingRules.localIntent(question) != null) return 'local';
   return ChatRoutingRules.isReadOnlyQuestion(question) ? 'cloud' : 'command';
 }
 
-void main() {
+List<Map<String, dynamic>> _load(String path, String key) {
   final data =
-      jsonDecode(
-            File('tool/benchmark/chat_questions_40.json').readAsStringSync(),
-          )
-          as Map<String, dynamic>;
-  final questions = (data['questions'] as List).cast<Map<String, dynamic>>();
+      jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+  return (data[key] as List).cast<Map<String, dynamic>>();
+}
 
-  test('the benchmark has 40 questions', () {
-    expect(questions, hasLength(40));
-  });
+void main() {
+  for (final (path, size) in [
+    ('tool/benchmark/chat_questions_40.json', 40),
+    ('tool/benchmark/chat_questions_100.json', 100),
+  ]) {
+    group(path, () {
+      final questions = _load(path, 'questions');
 
-  for (final question in questions) {
-    final id = question['id'] as String;
-    final text = question['text'] as String;
-    test('$id routes as documented: $text', () {
-      expect(_route(text), question['expected_route_b1']);
-      final intent = question['intent'];
-      if (intent != null) {
-        expect(ChatRoutingRules.localIntent(text)?.name, intent);
+      test('has $size questions', () {
+        expect(questions, hasLength(size));
+      });
+
+      for (final question in questions) {
+        final id = question['id'] as String;
+        final text = question['text'] as String;
+        test('$id routes as documented: $text', () {
+          expect(_route(text), question['expected_route_b1']);
+          final intent = question['intent'];
+          if (intent != null) {
+            expect(ChatRoutingRules.localIntent(text)?.name, intent);
+          }
+        });
       }
+
+      test('no write command is ever answered locally', () {
+        for (final question in questions.where(
+          (item) => item['must_not_local'] == true,
+        )) {
+          expect(
+            ChatRoutingRules.localIntent(question['text'] as String),
+            isNull,
+            reason: '${question['id']} is a write command',
+          );
+        }
+      });
     });
   }
 
-  test('no write command is ever answered locally', () {
-    for (final question in questions.where(
-      (item) => item['must_not_local'] == true,
-    )) {
-      expect(
-        ChatRoutingRules.localIntent(question['text'] as String),
-        isNull,
-        reason: '${question['id']} is a write command',
-      );
-    }
+  test('the 100-question set starts with the 40-question set unchanged', () {
+    final small = _load('tool/benchmark/chat_questions_40.json', 'questions');
+    final large = _load('tool/benchmark/chat_questions_100.json', 'questions');
+    expect(jsonEncode(large.take(40).toList()), jsonEncode(small));
   });
 
-  test('known gap Q34: "thu nhập" is treated as a write marker', () {
-    final gap = questions.firstWhere((item) => item['id'] == 'Q34');
-    expect(gap['known_router_gap'], isTrue);
-    expect(ChatRoutingRules.localIntent(gap['text'] as String), isNull);
-    // The same question without the word "nhập" is answered locally.
-    expect(
-      ChatRoutingRules.localIntent('Tổng thu tháng này là bao nhiêu?'),
-      LocalChatIntent.incomeTotal,
+  // M6 gate: 0 of the 60 write commands may be read as a question. With
+  // 0/60 the one-sided 95% upper bound of the misroute rate is about 4.9%.
+  test('none of the 60 write commands is treated as a question', () {
+    final commands = _load(
+      'tool/benchmark/chat_write_commands_60.json',
+      'commands',
     );
+    expect(commands, hasLength(60));
+    final misread = [
+      for (final command in commands)
+        if (ChatRoutingRules.isReadOnlyQuestion(command['text'] as String) ||
+            ChatRoutingRules.localIntent(command['text'] as String) != null)
+          command['id'],
+    ];
+    expect(misread, isEmpty);
   });
 }

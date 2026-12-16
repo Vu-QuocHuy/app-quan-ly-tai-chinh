@@ -70,6 +70,18 @@ export function geminiUsage(payload: unknown): AiUsage | null {
   };
 }
 
+/**
+ * The provider stopped because the output hit the token limit: OpenAI-style
+ * `finish_reason: "length"` (9Router) or Gemini `finishReason: "MAX_TOKENS"`.
+ */
+export function isOutputTruncated(payload: unknown): boolean {
+  if (!isObject(payload)) return false;
+  const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
+  if (isObject(choice) && choice.finish_reason === "length") return true;
+  const candidate = Array.isArray(payload.candidates) ? payload.candidates[0] : null;
+  return isObject(candidate) && candidate.finishReason === "MAX_TOKENS";
+}
+
 /** OpenAI-compatible (9Router) `usage` block. */
 export function openAiUsage(payload: unknown): AiUsage | null {
   if (!isObject(payload) || !isObject(payload.usage)) return null;

@@ -26,6 +26,8 @@ class MainActivity : FlutterActivity() {
     @Volatile private var localSttEngine: LocalSpeechToTextEngine? = null
     // Cancel flag of the most recent OCR request; `cancelRecognize` flips it.
     private val ocrCancel = AtomicReference<AtomicBoolean?>(null)
+    // AI Lab device benchmark; only reads files inside <external files>/bench.
+    private var deviceBench: DeviceBench? = null
 
     private val bankPackages = mapOf(
         "mb" to "com.mbmobile",
@@ -39,6 +41,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        deviceBench = DeviceBench(applicationContext).also {
+            it.register(flutterEngine.dartExecutor.binaryMessenger)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/local_ocr")
             .setMethodCallHandler { call, result ->
                 if (call.method == "cancelRecognize") {
@@ -230,6 +235,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        deviceBench?.dispose()
+        deviceBench = null
         ocrCancel.get()?.set(true)
         // Interrupt queued work, then close the ONNX sessions only once the task that may be
         // using them has finished; closing under a running inference crashes natively.

@@ -15,7 +15,19 @@ const aiLabBatchCsvColumns = [
   'duration_ms',
   'contains_expected',
   'misrouted_write',
+  // Added for the device benchmark; summarize_chat.py treats them as optional.
+  'input_tokens',
+  'output_tokens',
+  'thinking_tokens',
+  'cached_tokens',
+  'truncated_calls',
+  'failover',
+  'provider',
 ];
+
+/// Routes that mean a write command skipped `assistant_command` (and so the
+/// confirmation card): answered on device or sent straight to `chat`.
+const _misroutedWriteRoutes = {'local', 'cloud'};
 
 /// One measured turn (one CSV line).
 @immutable
@@ -31,6 +43,13 @@ class AiLabBatchRow {
     required this.durationMs,
     required this.containsExpected,
     required this.misroutedWrite,
+    this.inputTokens,
+    this.outputTokens,
+    this.thinkingTokens,
+    this.cachedTokens,
+    this.truncatedCalls = 0,
+    this.failover = false,
+    this.provider,
   });
 
   final String questionId;
@@ -45,6 +64,13 @@ class AiLabBatchRow {
   /// `true`, `false`, or empty when the question has nothing to check.
   final String containsExpected;
   final bool misroutedWrite;
+  final int? inputTokens;
+  final int? outputTokens;
+  final int? thinkingTokens;
+  final int? cachedTokens;
+  final int truncatedCalls;
+  final bool failover;
+  final String? provider;
 
   AiLabBatchRow copyWith({
     String? route,
@@ -64,6 +90,13 @@ class AiLabBatchRow {
     durationMs: durationMs ?? this.durationMs,
     containsExpected: containsExpected ?? this.containsExpected,
     misroutedWrite: misroutedWrite ?? this.misroutedWrite,
+    inputTokens: inputTokens,
+    outputTokens: outputTokens,
+    thinkingTokens: thinkingTokens,
+    cachedTokens: cachedTokens,
+    truncatedCalls: truncatedCalls,
+    failover: failover,
+    provider: provider,
   );
 
   List<Object> get _cells => [
@@ -77,6 +110,13 @@ class AiLabBatchRow {
     durationMs,
     containsExpected,
     misroutedWrite,
+    inputTokens ?? '',
+    outputTokens ?? '',
+    thinkingTokens ?? '',
+    cachedTokens ?? '',
+    truncatedCalls,
+    failover,
+    provider ?? '',
   ];
 }
 
@@ -127,7 +167,16 @@ class AiLabBatchRunner {
       cloudCalls: outcome.cloudCalls,
       durationMs: outcome.durationMs,
       containsExpected: _containsExpected(question, outcome.answerText),
-      misroutedWrite: question.group == 'write' && outcome.route == 'local',
+      misroutedWrite:
+          question.group == 'write' &&
+          _misroutedWriteRoutes.contains(outcome.route),
+      inputTokens: outcome.inputTokens,
+      outputTokens: outcome.outputTokens,
+      thinkingTokens: outcome.thinkingTokens,
+      cachedTokens: outcome.cachedTokens,
+      truncatedCalls: outcome.truncatedCalls,
+      failover: outcome.failover,
+      provider: outcome.provider,
     );
   }
 
@@ -185,11 +234,7 @@ class AiLabBatchSummary {
 
 AiLabBatchSummary aiLabBatchSummary(List<AiLabBatchRow> rows) {
   if (rows.isEmpty) {
-    return const AiLabBatchSummary(
-      turns: 0,
-      averageLlmCalls: 0,
-      localShare: 0,
-    );
+    return const AiLabBatchSummary(turns: 0, averageLlmCalls: 0, localShare: 0);
   }
   final calls = rows.fold<int>(0, (sum, row) => sum + row.llmCalls);
   final local = rows.where((row) => row.route == 'local').length;

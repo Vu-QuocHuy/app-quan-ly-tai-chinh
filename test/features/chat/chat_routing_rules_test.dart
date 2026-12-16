@@ -49,6 +49,31 @@ void main() {
     }
   });
 
+  // Without diacritics "thu nhập" contains "nhap" (nhập = enter a record).
+  // The income word must not look like a write command.
+  test('"thu nhập" is not mistaken for the write verb "nhập"', () {
+    for (final text in [
+      'Thu nhập tháng này bao nhiêu?',
+      'Tổng thu nhập tháng trước là bao nhiêu',
+      'thu nhap thang nay bao nhieu',
+    ]) {
+      expect(ChatRoutingRules.isReadOnlyQuestion(text), isTrue, reason: text);
+      expect(
+        ChatRoutingRules.localIntent(text),
+        LocalChatIntent.incomeTotal,
+        reason: text,
+      );
+    }
+    for (final text in [
+      'Nhập khoản chi ăn sáng',
+      'Nhập thu nhập tháng này',
+      'nhap hoa don sieu thi',
+    ]) {
+      expect(ChatRoutingRules.isReadOnlyQuestion(text), isFalse, reason: text);
+      expect(ChatRoutingRules.localIntent(text), isNull, reason: text);
+    }
+  });
+
   test('every Vietnamese quick prompt routes locally', () {
     for (final prompt in chatQuickPrompts) {
       expect(ChatRoutingRules.localIntent(prompt), isNotNull, reason: prompt);

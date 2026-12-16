@@ -16,6 +16,11 @@ class ChatQuestionsFileTest(unittest.TestCase):
     def test_real_file_is_valid(self):
         self.assertEqual(validate(load()), [])
 
+    def test_100_question_file_is_valid(self):
+        data = json.loads(DATA_PATH.with_name("chat_questions_100.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate(data), [])
+        self.assertEqual(len(data["questions"]), 100)
+
     def test_has_40_unique_ids(self):
         questions = load()["questions"]
         self.assertEqual(len(questions), 40)

@@ -3,7 +3,7 @@ import io
 import unittest
 from pathlib import Path
 
-from summarize_chat import COLUMNS, percentile, read_rows, summarize, to_markdown
+from summarize_chat import COLUMNS, OPTIONAL_COLUMNS, percentile, read_rows, summarize, to_markdown
 
 FIXTURE = Path(__file__).with_name("fixtures") / "chat_sample.csv"
 
@@ -104,12 +104,41 @@ class ReadRowsTest(unittest.TestCase):
             read_rows(io.StringIO(""))
 
 
+class TokenColumnsTest(unittest.TestCase):
+    def tokens(self, rows):
+        columns = COLUMNS + OPTIONAL_COLUMNS
+        return summarize(read_rows(io.StringIO(to_csv_text(rows, columns))))
+
+    def test_old_csv_without_token_columns_still_works(self):
+        s = summarize(read_rows(io.StringIO(to_csv_text([row()]))))["b0"]
+        self.assertEqual(s["token_reported_turns"], 0)
+        self.assertIsNone(s["avg_tokens_per_question"])
+
+    def test_local_turns_count_as_zero_tokens(self):
+        cloud = {**row(llm=1, cloud=1), "input_tokens": 900, "output_tokens": 100,
+                 "thinking_tokens": "", "cached_tokens": 450, "truncated_calls": 1,
+                 "failover": "true", "provider": "gemini"}
+        local = {**row(llm=0, cloud=0, route="local"), "truncated_calls": 0}
+        s = self.tokens([cloud, local])["b0"]
+        self.assertEqual(s["token_reported_turns"], 1)
+        self.assertAlmostEqual(s["avg_tokens_per_question"], 500)
+        self.assertAlmostEqual(s["avg_input_tokens_cloud"], 900)
+        self.assertAlmostEqual(s["cached_share"], 0.5)
+        self.assertEqual(s["truncated_turns"], 1)
+        self.assertEqual(s["failover_turns"], 1)
+
+
 class MarkdownTest(unittest.TestCase):
     def test_table_has_one_line_per_profile(self):
         md = to_markdown(summarize([row(profile="b0"), row(profile="b1", llm=0, route="local", cloud=0)]))
-        lines = [l for l in md.splitlines() if l.startswith("| b")]
+        first_table = md.split("\n\n")[0]
+        lines = [l for l in first_table.splitlines() if l.startswith("| b")]
         self.assertEqual(len(lines), 2)
         self.assertIn("| b0 |", md)
+
+    def test_second_table_reports_tokens(self):
+        md = to_markdown(summarize([row()]))
+        self.assertIn("Token TB mỗi câu", md)
 
     def test_uses_vietnamese_decimal_comma(self):
         md = to_markdown(summarize([row(llm=2), row(llm=3)]))
