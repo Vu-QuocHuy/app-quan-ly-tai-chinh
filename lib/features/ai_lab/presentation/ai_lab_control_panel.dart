@@ -5,6 +5,7 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../core/monitoring/ai_lab_store.dart';
 import '../application/ai_lab_actions.dart';
 import 'ai_lab_batch_section.dart';
+import 'ai_lab_device_bench_section.dart';
 import 'ai_lab_flags_section.dart';
 
 /// Câu hỏi mẫu cho các cảnh demo (đúng từng chữ theo runbook).
@@ -104,6 +105,8 @@ class AiLabControlPanel extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         const AiLabBatchSection(),
+        const SizedBox(height: AppSpacing.sm),
+        const AiLabDeviceBenchSection(),
         const SizedBox(height: AppSpacing.sm),
         Align(
           alignment: Alignment.centerRight,

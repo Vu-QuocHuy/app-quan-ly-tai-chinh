@@ -13,7 +13,7 @@ import 'feature_flags.dart';
 /// behaves exactly like the static profile (release builds).
 class AiFlagOverrides extends ChangeNotifier {
   AiFlagOverrides({AiFlagProfile? profile, bool? allowChanges})
-    : canChange = allowChanges ?? (kDebugMode && AiLabConfig.enabled),
+    : canChange = allowChanges ?? AiLabConfig.enabled,
       _enabled = (profile ?? AiFlagProfile.active).enabledFlags == null
           ? null
           : {...(profile ?? AiFlagProfile.active).enabledFlags!};
@@ -50,7 +50,7 @@ class AiFlagOverrides extends ChangeNotifier {
     return AiFlagProfileKind.custom;
   }
 
-  /// `x-finmi-flags` value (all 10 flags as `key=1|0`), `null` without override.
+  /// `x-finmi-flags` value (all 6 flags as `key=1|0`), `null` without override.
   String? get headerValue {
     final value = _enabled;
     if (value == null) return null;

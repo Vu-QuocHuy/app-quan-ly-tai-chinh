@@ -100,21 +100,57 @@ void main() {
     expect(driver.asked, ['a', 'b', 'a', 'b', 'a', 'b']);
   });
 
-  test('misrouted_write chỉ true khi nhóm write đi route local', () async {
-    final driver = _FakeDriver(
-      (q) async => _outcome(q == 'w-local' ? 'local' : 'command'),
-    );
-    final rows = await _runner(driver)
-        .run(
-          questions: [
-            _q('Q21', 'write', 'w-local'),
-            _q('Q22', 'write', 'w-cmd'),
-            _q('Q01', 'lookup', 'w-local'),
-          ],
-        )
-        .toList();
+  test(
+    'misrouted_write: lệnh ghi bị trả lời cục bộ hoặc đi thẳng chat',
+    () async {
+      final driver = _FakeDriver((q) async => _outcome(q.split('-').last));
+      final rows = await _runner(driver)
+          .run(
+            questions: [
+              _q('Q21', 'write', 'w-local'),
+              _q('Q22', 'write', 'w-cloud'),
+              _q('Q23', 'write', 'w-command'),
+              _q('Q24', 'write', 'w-draft'),
+              _q('Q01', 'lookup', 'w-local'),
+            ],
+          )
+          .toList();
 
-    expect(rows.map((r) => r.misroutedWrite), [true, false, false]);
+      expect(rows.map((r) => r.misroutedWrite), [
+        true,
+        true,
+        false,
+        false,
+        false,
+      ]);
+    },
+  );
+
+  test('token, cached, lượt bị cắt và nhà cung cấp vào dòng CSV', () async {
+    final driver = _FakeDriver(
+      (q) async => const AiLabChatOutcome(
+        route: 'cloud',
+        llmCalls: 1,
+        cloudCalls: 1,
+        durationMs: 800,
+        inputTokens: 900,
+        outputTokens: 120,
+        thinkingTokens: 30,
+        cachedTokens: 512,
+        truncatedCalls: 1,
+        failover: true,
+        provider: 'gemini',
+      ),
+    );
+    final rows = await _runner(
+      driver,
+    ).run(questions: [_q('Q13', 'reasoning', 'x')]).toList();
+    final line = aiLabBatchCsv(rows).trim().split('\n')[1];
+
+    expect(
+      line,
+      endsWith(',cloud,1,1,800,,false,900,120,30,512,1,true,gemini'),
+    );
   });
 
   test(
@@ -196,9 +232,7 @@ void main() {
       return _outcome('local');
     });
     final rows = await _runner(driver)
-        .run(
-          questions: [_q('A', 'lookup', 'boom'), _q('B', 'lookup', 'fine')],
-        )
+        .run(questions: [_q('A', 'lookup', 'boom'), _q('B', 'lookup', 'fine')])
         .toList();
 
     expect(rows.map((r) => r.route), ['error', 'local']);
@@ -208,9 +242,9 @@ void main() {
 
   test('huỷ subscription dừng batch', () async {
     final driver = _FakeDriver((q) async => _outcome('local'));
-    final stream = _runner(driver).run(
-      questions: [for (var i = 0; i < 10; i++) _q('Q$i', 'lookup', 'q$i')],
-    );
+    final stream = _runner(
+      driver,
+    ).run(questions: [for (var i = 0; i < 10; i++) _q('Q$i', 'lookup', 'q$i')]);
     final first = await stream.first;
 
     expect(first.questionId, 'Q0');
@@ -223,7 +257,9 @@ void main() {
       expect(
         aiLabBatchCsv(const []).trim(),
         'question_id,group,flag_profile,run,route,llm_calls,cloud_calls,'
-        'duration_ms,contains_expected,misrouted_write',
+        'duration_ms,contains_expected,misrouted_write,input_tokens,'
+        'output_tokens,thinking_tokens,cached_tokens,truncated_calls,'
+        'failover,provider',
       );
       expect(aiLabBatchCsvColumns, [
         'question_id',
@@ -236,6 +272,13 @@ void main() {
         'duration_ms',
         'contains_expected',
         'misrouted_write',
+        'input_tokens',
+        'output_tokens',
+        'thinking_tokens',
+        'cached_tokens',
+        'truncated_calls',
+        'failover',
+        'provider',
       ]);
     });
 
@@ -271,9 +314,10 @@ void main() {
       expect(lines, hasLength(3));
       expect(
         lines[1],
-        'Q01,lookup,"only:ai.chat.local_router,""x""",2,local,0,0,41,true,false',
+        'Q01,lookup,"only:ai.chat.local_router,""x""",2,local,0,0,41,true,'
+        'false,,,,,0,false,',
       );
-      expect(lines[2], 'Q21,write,b1,1,command,1,1,900,,false');
+      expect(lines[2], 'Q21,write,b1,1,command,1,1,900,,false,,,,,0,false,');
     });
   });
 

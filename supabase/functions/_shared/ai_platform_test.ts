@@ -3,6 +3,7 @@ import {
   evaluateAiFlags,
   flagSetLabel,
   geminiUsage,
+  isOutputTruncated,
   openAiUsage,
   parseAllowedHosts,
   parseFlagOverrides,
@@ -118,4 +119,12 @@ Deno.test("sanitizeSchemaForGemini drops meta keywords recursively", () => {
     type: "object",
     properties: {a: {type: "string", title: "inner"}, title: {type: "string"}},
   }), {type: "object", properties: {a: {type: "string"}, title: {type: "string"}}});
+});
+
+Deno.test("isOutputTruncated detects the token limit of both providers", () => {
+  assertEquals(isOutputTruncated({choices: [{finish_reason: "length"}]}), true);
+  assertEquals(isOutputTruncated({choices: [{finish_reason: "stop"}]}), false);
+  assertEquals(isOutputTruncated({candidates: [{finishReason: "MAX_TOKENS"}]}), true);
+  assertEquals(isOutputTruncated({candidates: [{finishReason: "STOP"}]}), false);
+  assertEquals(isOutputTruncated(null), false);
 });

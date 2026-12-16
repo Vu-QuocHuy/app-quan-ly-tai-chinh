@@ -18,10 +18,6 @@
 
   // ---- Protocol constants (section 4 of the protocol) ----------------------
   var FLAGS = [
-    { key: 'ai.extract.thinking_low',   group: 'Đọc hóa đơn', name: 'Giảm suy luận của AI',             where: 'server' },
-    { key: 'ai.extract.image_1600',     group: 'Đọc hóa đơn', name: 'Thu nhỏ ảnh về 1600 px',           where: 'máy' },
-    { key: 'ai.extract.precheck_dedup', group: 'Đọc hóa đơn', name: 'Chặn ảnh trùng trước khi gọi AI',  where: 'máy' },
-    { key: 'ai.extract.validator',      group: 'Đọc hóa đơn', name: 'Hậu kiểm số học hóa đơn',          where: 'máy' },
     { key: 'ai.chat.local_router',      group: 'Chat',        name: 'Trả lời câu tra cứu trên máy',     where: 'máy' },
     { key: 'ai.chat.merge_calls',       group: 'Chat',        name: 'Gộp lượt gọi chat',                where: 'máy' },
     { key: 'ai.chat.prompt_v2',         group: 'Chat',        name: 'Prompt chat rút gọn',              where: 'server' },

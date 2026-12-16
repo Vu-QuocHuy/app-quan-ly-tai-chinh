@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'ai_lab_cost.dart';
@@ -16,6 +18,8 @@ final class AiLabCall {
     this.inputTokens,
     this.outputTokens,
     this.thinkingTokens,
+    this.cachedTokens,
+    this.truncatedCalls = 0,
     this.provider,
     this.failover = false,
     this.model,
@@ -46,6 +50,8 @@ final class AiLabCall {
       inputTokens: asInt('inputTokens'),
       outputTokens: asInt('outputTokens'),
       thinkingTokens: asInt('thinkingTokens'),
+      cachedTokens: asInt('cachedTokens'),
+      truncatedCalls: asInt('truncatedCalls') ?? 0,
       provider: asString('provider'),
       failover: map['failover'] == true,
       model: asString('model'),
@@ -59,6 +65,12 @@ final class AiLabCall {
   final int? inputTokens;
   final int? outputTokens;
   final int? thinkingTokens;
+
+  /// Prompt tokens served from the provider prefix cache (part of input).
+  final int? cachedTokens;
+
+  /// Provider calls that stopped at the output token limit.
+  final int truncatedCalls;
   final String? provider;
   final bool failover;
   final String? model;
@@ -158,6 +170,8 @@ class AiLabStore extends ChangeNotifier {
   static const recentCallsLimit = 30;
 
   final int capacity;
+  final StreamController<AiLabCall> _callStream =
+      StreamController<AiLabCall>.broadcast(sync: true);
   final Map<String, AiLabTurn> _turns = {};
   final List<AiLabCall> _calls = [];
   AiLabTotals _totals = const AiLabTotals();
@@ -176,6 +190,10 @@ class AiLabStore extends ChangeNotifier {
         : 0;
     return List.unmodifiable(all.skip(skip));
   }
+
+  /// Every recorded `ai-api` call as it happens (the benchmark driver sums
+  /// the tokens of one question from it).
+  Stream<AiLabCall> get calls => _callStream.stream;
 
   /// Latest `ai-api` calls (at most [recentCallsLimit]), oldest first.
   List<AiLabCall> get recentCalls => List.unmodifiable(_calls);
@@ -221,6 +239,7 @@ class AiLabStore extends ChangeNotifier {
   }
 
   void recordCall(AiLabCall call) {
+    _callStream.add(call);
     _calls.add(call);
     if (_calls.length > recentCallsLimit) {
       _calls.removeRange(0, _calls.length - recentCallsLimit);

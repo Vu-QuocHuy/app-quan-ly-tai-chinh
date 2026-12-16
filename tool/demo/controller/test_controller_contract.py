@@ -32,7 +32,8 @@ PACKAGE = json.loads(read(ROOT / "package.json"))
 
 # `flags` and `hello` are parsed by the Dart side being written separately:
 # do not assert against Dart parser internals for them.
-OLD_COMMANDS = {"ask", "fault", "importAsset", "tamper", "reset"}
+# `tamper` was removed with the cloud OCR flags (11e5eb8).
+OLD_COMMANDS = {"ask", "fault", "importAsset", "reset"}
 PROTOCOL_COMMANDS = OLD_COMMANDS | {"flags", "hello"}
 
 
@@ -146,11 +147,11 @@ class ControllerContract(unittest.TestCase):
     def test_lib_flags_match_dart_enum_order_and_keys(self):
         enum_block = FLAGS_DART[FLAGS_DART.index("enum AiOptimizationFlag"):FLAGS_DART.index("const AiOptimizationFlag(")]
         dart_keys = re.findall(r"\w+\('(ai\.[a-z0-9_.]+)'\)", enum_block)
-        self.assertEqual(len(dart_keys), 10)
+        self.assertEqual(len(dart_keys), 6)
         self.assertEqual([f[0] for f in lib_flags()], dart_keys)
 
     def test_lib_flags_match_protocol_table(self):
-        self.assertEqual(len(protocol_flags()), 10)
+        self.assertEqual(len(protocol_flags()), 6)
         self.assertEqual(lib_flags(), protocol_flags())
 
     def test_pages_render_flags_from_lib_not_hardcoded(self):
@@ -267,7 +268,7 @@ class ControllerContract(unittest.TestCase):
     # ------------------------------------------------------------ misc content
     def test_vietnamese_ui_strings(self):
         for s in ("LỆCH CỜ", "Tắt hết", "Bật hết", "Reset", "Gửi cho", "Cả hai", "Chỉ B0", "Chỉ B1",
-                  "Lỗi giả lập", "Bóp méo tổng hóa đơn (lỗi mô phỏng)", "Hóa đơn mẫu 1", "Hóa đơn mẫu 2"):
+                  "Lỗi giả lập", "Hóa đơn mẫu 1", "Hóa đơn mẫu 2"):
             self.assertIn(s, INDEX)
         for s in ("Chưa nhận dữ liệu từ", "B1 so với B0", "Ảnh trùng chặn được"):
             self.assertIn(s, METRICS)

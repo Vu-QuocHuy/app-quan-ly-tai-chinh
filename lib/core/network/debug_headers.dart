@@ -5,7 +5,7 @@ const aiDebugFaults = {'429', '500', 'timeout'};
 /// `AI_ALLOW_DEBUG_HEADERS=true`): per-request flag overrides and fault
 /// injection. Always empty for release builds ([debug] is `false`).
 ///
-/// [flagsHeader] is `AiFlagOverrides.instance.headerValue` (all 10 flags as
+/// [flagsHeader] is `AiFlagOverrides.instance.headerValue` (all 6 flags as
 /// `key=1|0`), or `null` when the server flags apply.
 Map<String, String> aiDebugHeaders({
   required String? flagsHeader,

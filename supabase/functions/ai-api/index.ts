@@ -11,6 +11,7 @@ import {
   flagSetLabel,
   geminiUsage,
   type InjectedFault,
+  isOutputTruncated,
   isProviderFailureCode,
   openAiUsage,
   parseAllowedHosts,
@@ -154,6 +155,8 @@ class AiCallContext {
   hasUsage = false;
   payloadBytes = 0;
   llmCalls = 0;
+  /** Provider calls that stopped at the token limit (answer cut short). */
+  truncatedCalls = 0;
   failover = false;
   requestId: string | null = null;
   quotaUnits = 0;
@@ -205,6 +208,7 @@ class AiCallContext {
         : {}),
       payloadBytes: this.payloadBytes,
       llmCalls: this.llmCalls,
+      truncatedCalls: this.truncatedCalls,
       failover: this.failover,
       quotaRefunded: this.quotaRefunded,
       flagSet: this.flagSet,
@@ -769,6 +773,7 @@ async function generateGeminiJson(
   }
   // N2: keep input/output/thinking tokens from usageMetadata.
   ctx.recordCall("gemini", geminiModel, payloadBytes, geminiUsage(payload));
+  if (isOutputTruncated(payload)) ctx.truncatedCalls += 1;
   ctx.geminiUsageMetadata = isObject(payload) && isObject(payload.usageMetadata) ? payload.usageMetadata : null;
   // TV1 – O3: a truncated answer is rejected instead of being saved.
   const candidate = isObject(payload) && Array.isArray(payload.candidates) ? payload.candidates[0] : null;
@@ -1078,6 +1083,7 @@ async function generateNinerRouterJson(
   }
   // N2: keep prompt/completion/reasoning tokens from the OpenAI usage block.
   ctx.recordCall("9router", ninerRouterModel, payloadBytes, openAiUsage(payload));
+  if (isOutputTruncated(payload)) ctx.truncatedCalls += 1;
 
   // Extract content from response
   const message = chatCompletionMessage(payload);

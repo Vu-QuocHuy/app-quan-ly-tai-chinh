@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 
+import '../../features/ai_lab/ai_lab_config.dart';
 import 'feature_flags.dart';
 
 enum AiFlagProfileKind { server, b0, b1, custom }
 
-/// Forces the AI optimisation flags of one app instance (debug builds only).
+/// Forces the AI optimisation flags of one app instance (debug builds, and
+/// profile builds with `AI_LAB=true`).
 ///
 /// Chosen with `--dart-define=AI_FLAG_PROFILE=<value>`:
 /// - `server` (default): use the flags served by `app_feature_flags`;
@@ -30,11 +32,8 @@ final class AiFlagProfile {
 
   static const _server = AiFlagProfile._(AiFlagProfileKind.server, null);
 
-  factory AiFlagProfile.fromEnvironment({
-    bool debug = kDebugMode,
-    String raw = _raw,
-  }) {
-    if (!debug) return _server;
+  factory AiFlagProfile.fromEnvironment({bool? debug, String raw = _raw}) {
+    if (!(debug ?? AiLabConfig.tooling)) return _server;
     try {
       return AiFlagProfile.parse(raw);
     } on FormatException {
@@ -103,7 +102,7 @@ final class AiFlagProfile {
     );
   }
 
-  /// Value of the `x-finmi-flags` header: `key=1,key=0,...` for all 10 flags,
+  /// Value of the `x-finmi-flags` header: `key=1,key=0,...` for all 6 flags,
   /// or `null` for the server profile.
   String? get headerValue {
     final enabled = _enabled;

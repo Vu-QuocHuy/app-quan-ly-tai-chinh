@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 const aiLabQuestionsAsset = 'assets/ai_lab/chat_questions_40.json';
+const aiLabQuestions100Asset = 'assets/ai_lab/chat_questions_100.json';
 const aiLabSeedExpectationsAsset = 'assets/ai_lab/seed_expectations.json';
 
 /// One benchmark question from `chat_questions_40.json`.

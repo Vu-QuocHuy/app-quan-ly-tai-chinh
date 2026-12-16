@@ -18,11 +18,11 @@ function sample(over) {
   }, over || {});
 }
 
-test('flag table has the 10 protocol flags in order', () => {
-  assert.equal(L.FLAGS.length, 10);
-  assert.equal(L.FLAGS[0].key, 'ai.extract.thinking_low');
-  assert.equal(L.FLAGS[9].key, 'ai.telemetry.upload');
-  assert.equal(new Set(L.FLAG_KEYS).size, 10);
+test('flag table has the 6 protocol flags in order', () => {
+  assert.equal(L.FLAGS.length, 6);
+  assert.equal(L.FLAGS[0].key, 'ai.chat.local_router');
+  assert.equal(L.FLAGS[5].key, 'ai.telemetry.upload');
+  assert.equal(new Set(L.FLAG_KEYS).size, 6);
 });
 
 test('normalizeMetrics keeps a valid message intact', () => {
@@ -33,7 +33,7 @@ test('normalizeMetrics keeps a valid message intact', () => {
   assert.equal(m.turns[0].route, 'local');
   assert.equal(m.calls[0].provider, '9router');
   assert.equal(m.calls[0].thinkingTokens, null);
-  assert.equal(Object.keys(m.flags).length, 10);
+  assert.equal(Object.keys(m.flags).length, 6);
 });
 
 test('normalizeMetrics never throws and returns null for non-objects', () => {
@@ -93,7 +93,7 @@ test('normalizeMetrics truncates huge strings and derives enabledCount', () => {
     enabledCount: undefined, flags: allFlags(true), launchProfile: 'x'.repeat(5000),
   }));
   assert.equal(m.launchProfile.length, 200);
-  assert.equal(m.enabledCount, 10);
+  assert.equal(m.enabledCount, 6);
 });
 
 test('isMetricsMessage / paneFromOrigin', () => {
@@ -112,8 +112,8 @@ test('isMetricsMessage / paneFromOrigin', () => {
 test('profileLabel', () => {
   const n = (o) => L.normalizeMetrics(sample(o));
   assert.equal(L.profileLabel(n({ profile: 'b0' })), 'B0 – GỐC');
-  assert.equal(L.profileLabel(n({ profile: 'b1', enabledCount: 10 })), 'B1 – TỐI ƯU');
-  assert.equal(L.profileLabel(n({ profile: 'custom', enabledCount: 4 })), 'TÙY CHỈNH 4/10');
+  assert.equal(L.profileLabel(n({ profile: 'b1', enabledCount: 6 })), 'B1 – TỐI ƯU');
+  assert.equal(L.profileLabel(n({ profile: 'custom', enabledCount: 4 })), 'TÙY CHỈNH 4/6');
   assert.equal(L.profileLabel(n({ profile: 'server' })), 'SERVER');
   assert.equal(L.profileLabel(null), 'CHƯA CÓ DỮ LIỆU');
   assert.equal(L.profileTone(n({ profile: 'custom' })), 'custom');
@@ -123,8 +123,8 @@ test('profileLabel', () => {
 test('profileLabel falls back to enabledCount when profile is unknown', () => {
   const n = (o) => L.normalizeMetrics(sample(Object.assign({ profile: 'zzz' }, o)));
   assert.equal(L.profileLabel(n({ enabledCount: 0 })), 'B0 – GỐC');
-  assert.equal(L.profileLabel(n({ enabledCount: 10 })), 'B1 – TỐI ƯU');
-  assert.equal(L.profileLabel(n({ enabledCount: 7 })), 'TÙY CHỈNH 7/10');
+  assert.equal(L.profileLabel(n({ enabledCount: 6 })), 'B1 – TỐI ƯU');
+  assert.equal(L.profileLabel(n({ enabledCount: 5 })), 'TÙY CHỈNH 5/6');
 });
 
 test('flagMismatch', () => {
@@ -145,7 +145,7 @@ test('flagsDiff lists only keys known on both sides and different', () => {
   const f = allFlags(true);
   f['ai.chat.merge_calls'] = false;
   const b = L.normalizeMetrics(sample({ flags: f }));
-  assert.equal(L.flagsDiff(a, b).length, 9);
+  assert.equal(L.flagsDiff(a, b).length, 5);
   assert.ok(!L.flagsDiff(a, b).includes('ai.chat.merge_calls'));
   assert.deepEqual(L.flagsDiff(a, null), []);
   const unknown = L.normalizeMetrics({ flags: {} });

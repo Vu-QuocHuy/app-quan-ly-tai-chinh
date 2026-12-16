@@ -1,4 +1,4 @@
-"""Kiểm tra cấu trúc bộ 40 câu đo chat (chat_questions_40.json).
+"""Kiểm tra cấu trúc bộ câu đo chat (chat_questions_40.json, chat_questions_100.json).
 
 Chạy: python tool/benchmark/validate_chat_questions.py [đường_dẫn.json]
 Thoát với mã 1 nếu có lỗi.
@@ -32,8 +32,11 @@ DEFAULT_PATH = Path(__file__).with_name("chat_questions_40.json")
 def validate(data: dict) -> list[str]:
     errors: list[str] = []
     questions = data.get("questions", [])
-    if len(questions) != 40:
-        errors.append(f"cần đúng 40 câu, hiện có {len(questions)}")
+    # Bộ 100 câu khai báo phân bố riêng trong trường "distribution".
+    groups_expected = data.get("distribution") or GROUPS
+    total = sum(groups_expected.values())
+    if len(questions) != total:
+        errors.append(f"cần đúng {total} câu, hiện có {len(questions)}")
 
     ids = Counter(q.get("id") for q in questions)
     for qid, count in ids.items():
@@ -41,8 +44,8 @@ def validate(data: dict) -> list[str]:
             errors.append(f"trùng id {qid}")
 
     groups = Counter(q.get("group") for q in questions)
-    if dict(groups) != GROUPS:
-        errors.append(f"phân bố nhóm phải là {GROUPS}, hiện là {dict(groups)}")
+    if dict(groups) != groups_expected:
+        errors.append(f"phân bố nhóm phải là {groups_expected}, hiện là {dict(groups)}")
 
     for q in questions:
         qid = q.get("id", "?")

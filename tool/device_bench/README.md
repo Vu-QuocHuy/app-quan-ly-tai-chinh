@@ -1,0 +1,91 @@
+# Đo trên điện thoại thật (OCR, giọng nói, nhiệt, chat B0/B1)
+
+App tự đo ngay trên máy và ghi mọi kết quả của một lần ngồi đo vào **một file zip**.
+Đo xong chỉ cần gửi file zip đó; trên PC chạy `summarize_device_bench.py` là có bảng số liệu cho báo cáo.
+
+## 1. Build APK có AI Lab
+
+```powershell
+flutter build apk --profile --flavor production --dart-define=AI_LAB=true --dart-define=APP_ENV=dev --dart-define-from-file=config/supabase.local.json
+```
+
+- Dùng `--profile` để số đo gần với bản phát hành. Bản `--release` tắt AI Lab, nên không đo được.
+- Muốn chạy song song với bản đang cài thì dùng `--flavor dev`. Package khi đó là `vn.hoadoninsight.hoadon_insight.dev`.
+- Lỗi "Java 25 incompatible with Gradle 8.14" là do Flutter đang dùng JDK của Android Studio. Sửa một lần cho máy bằng `flutter config --jdk-dir="C:\Program Files\Java\jdk-17"`.
+
+Phần OCR, giọng nói và nhiệt chạy hoàn toàn trên máy, không cần server. Riêng phần chat thì server `ai-api` của môi trường dev phải bật:
+
+- `AI_EXPOSE_USAGE_META=true` để CSV có cột token (`input_tokens`, `cached_tokens`, `truncated_calls`...);
+- `AI_ALLOW_DEBUG_HEADERS=true` để chế độ "B0 rồi B1" đổi được cờ phía server.
+
+## 2. Chuẩn bị dữ liệu trên PC
+
+```powershell
+python tool/device_bench/prepare_dataset.py --clean --images D:\mcocr\images --mcocr-csv D:\mcocr\mcocr_train_df.csv --voice-dir D:\finvoice\test --transcripts D:\finvoice\test.csv --model D:\models\viesvtr_fp32.onnx
+```
+
+- Ảnh: mặc định lấy đúng 30 ảnh của bảng B0/B1 (`docs/ai-optimization/data/ocr_latency_b0_b1.csv`). Dùng `--all` để lấy cả thư mục, thêm `--limit N` để giới hạn số ảnh.
+- Nhãn để chấm điểm: chọn `--mcocr-csv` (bảng MC-OCR), `--labels` (CSV có cột `file,total,date,seller`) hoặc `--split` (`split.jsonl` của nhóm).
+- Âm thanh: WAV PCM16 mono 16 kHz. Tệp sai định dạng được đổi bằng `ffmpeg` nếu máy có, không có thì bị bỏ qua.
+- Bản chép lời `transcripts.csv` có cột `file,text` và cột tùy chọn `expected_route` (`local`, `cloud` hoặc `command`).
+- `--model`: recognizer thêm để so với bản INT8 trong APK, ví dụ bản FP32.
+
+## 3. Đẩy dữ liệu lên máy
+
+Mở app một lần trước để Android tạo thư mục của app, rồi chạy:
+
+```powershell
+python tool/device_bench/adb_sync.py push
+```
+
+Nếu build bằng flavor dev thì thêm `--flavor dev`. Dữ liệu nằm ở `/sdcard/Android/data/<package>/files/bench`.
+
+## 4. Đo trên máy
+
+Mở bảng **AI Lab** và kéo xuống mục **Đo trên máy**. Trước khi đo: sạc pin trên 50%, tắt chế độ tiết kiệm pin, để máy nguội và không cắm sạc.
+
+| Nút | Việc làm | Thời gian ước tính (30 ảnh) |
+|---|---|---|
+| OCR nhanh | INT8 trong APK, 4 luồng, 3 lượt khởi động, mỗi ảnh 1 lượt | khoảng 1 phút |
+| OCR 1/2/4 luồng | mỗi recognizer × 1, 2, 4 luồng | khoảng 3 đến 6 phút |
+| Nhiệt 20 lượt | 20 lượt liên tiếp trên ảnh đầu tiên | khoảng 1 phút |
+| Giọng nói | mọi đoạn ghi âm, encoder 4 rồi 2 luồng | tùy số đoạn |
+
+Ở mục **Chạy 40 câu**, mở màn Chat, chọn "40 câu" hoặc "100 câu" và "B0 rồi B1", bấm **Chạy**. Chạy xong bấm **Lưu vào phiên đo**.
+
+Đo xong mọi phần thì bấm **Đóng gói kết quả**. App ghi ra `bench/results/finmi_bench_<máy>_<thời gian>.zip`.
+
+## 5. Lấy file kết quả
+
+Có hai cách:
+
+- Bấm **Lưu bản sao…** rồi chọn Downloads hoặc Drive. Cách này không cần cáp.
+- Cắm cáp và chạy `python tool/device_bench/adb_sync.py pull`. File về `build/device_bench/results/`.
+
+**Gửi lại đúng file `.zip` đó.** Trong zip có:
+
+| Tệp | Nội dung |
+|---|---|
+| `manifest.json` | máy, SoC, RAM, Android, chế độ build, cờ, các bài đã chạy |
+| `ocr.csv` | mỗi lượt một dòng: thời gian det/rec/KIE/wall, trường trích ra, RAM, nhiệt, lỗi |
+| `ocr_dumps.jsonl` | kết quả OCR thô để chấm lại bằng `tool/eval_fields_test.dart` |
+| `thermal.csv`, `voice.csv` | bài nhiệt và bài giọng nói |
+| `chat_40.csv` / `chat_100.csv` | cùng định dạng CSV của bộ chạy câu hỏi, có thêm cột token |
+| `labels.csv`, `transcripts.csv` | nhãn đã dùng khi đo |
+
+## 6. Tổng hợp
+
+```powershell
+python tool/device_bench/summarize_device_bench.py build/device_bench/results/finmi_bench_X_20261216_090000.zip --json build/device_bench/summary.json
+```
+
+Script in ra các bảng Markdown, số thập phân viết bằng dấu phẩy:
+
+- OCR: p50/p95, từng bước, RAM đỉnh, tỷ lệ đúng tổng tiền, ngày và cửa hàng, kèm khoảng Wilson 95%;
+- nhiệt: độ trôi giữa 3 lượt đầu và 3 lượt cuối;
+- giọng nói: RTF, WER, CER, tỷ lệ khớp số tiền và tuyến router;
+- chat: bảng của `summarize_chat.py`.
+
+Lượt cold start (lần đầu nạp model) và lượt lỗi không được tính vào độ trễ.
+
+Test của các script: `python -m unittest discover -s tool/device_bench`.

@@ -138,12 +138,20 @@ abstract final class ChatRoutingRules {
     r'\d+\s*(?:k|nghin|ngan|trieu|tr|dong|d|vnd)\b|\d{5,}|\b\d{1,3}(?: \d{3})+\b',
   );
 
+  /// Write verbs in [padded] (normalized, space padded). Without diacritics
+  /// the income word "thu nhập" contains "nhap" (nhập = enter a record), so
+  /// it is masked first; a real "nhập ..." command still matches.
+  static bool _hasWriteMarker(String padded) {
+    final masked = padded.replaceAll(' thu nhap ', ' thunhap ');
+    return _writeMarkers.any(masked.contains);
+  }
+
   /// H2: `true` when [question] is a read-only question, so the
   /// `assistant_command` interpretation call can be skipped safely.
   static bool isReadOnlyQuestion(String question) {
     final padded = ' ${normalize(question)} ';
     if (padded.trim().isEmpty) return false;
-    if (_writeMarkers.any(padded.contains)) return false;
+    if (_hasWriteMarker(padded)) return false;
     if (_amountPattern.hasMatch(padded)) return false;
     final endsAsQuestion =
         question.trim().endsWith('?') ||
@@ -167,7 +175,7 @@ abstract final class ChatRoutingRules {
     if (isScenario) return LocalChatIntent.scenario;
 
     if (_analyticMarkers.any(padded.contains)) return null;
-    if (_writeMarkers.any(padded.contains)) return null;
+    if (_hasWriteMarker(padded)) return null;
     if (_amountPattern.hasMatch(padded)) return null;
 
     bool has(String phrase) => padded.contains(' $phrase ');

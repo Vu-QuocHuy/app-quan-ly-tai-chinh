@@ -21,7 +21,14 @@ import kotlin.math.roundToInt
  * Uses reading-order v2 (X-overlap guard < 0.30), greedy SentencePiece over
  * `ocr/layout_kie_vocab.json`, and head+tail truncation (<= 512 tokens).
  */
-class LocalReceiptKieEngine(private val context: Context) {
+/**
+ * [threads] is the ONNX Runtime intra-op thread count (the device benchmark
+ * sweeps 1/2/4; the app uses 4).
+ */
+class LocalReceiptKieEngine(
+    private val context: Context,
+    private val threads: Int = 4,
+) {
 
     companion object {
         private const val MODEL_ASSET = "ocr/layout_kie_int8.onnx"
@@ -55,7 +62,7 @@ class LocalReceiptKieEngine(private val context: Context) {
                 val modelFile = copyAssetToCache(MODEL_ASSET, "layout_kie_int8.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(4)
+                    setIntraOpNumThreads(threads)
                 }
                 session = env.createSession(modelFile.absolutePath, opts)
             }

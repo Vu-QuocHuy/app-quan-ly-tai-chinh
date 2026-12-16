@@ -108,6 +108,33 @@ void main() {
     );
   });
 
+  test('asset thật: 100 câu, mọi expected_keys có trong seed', () async {
+    final questions = await loadAiLabQuestions(
+      rootBundle,
+      path: aiLabQuestions100Asset,
+    );
+    final seeds = await loadSeedExpectations(rootBundle);
+
+    expect(questions, hasLength(100));
+    expect(questions.map((q) => q.id).toSet(), hasLength(100));
+    for (final question in questions) {
+      for (final key in question.expectedKeys) {
+        expect(seeds.containsKey(key), isTrue, reason: '${question.id}:$key');
+      }
+    }
+  });
+
+  test('asset chat_questions_100.json giống hệt bản trong tool/benchmark', () {
+    expect(
+      _normalise(
+        File('assets/ai_lab/chat_questions_100.json').readAsStringSync(),
+      ),
+      _normalise(
+        File('tool/benchmark/chat_questions_100.json').readAsStringSync(),
+      ),
+    );
+  });
+
   test('asset seed_expectations.json giống hệt bản trong tool/demo', () {
     expect(
       _normalise(

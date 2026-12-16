@@ -131,7 +131,6 @@
       </div>
       <div class="ctl" role="group" aria-label="Hóa đơn"><span class="lg" aria-hidden="true">Hóa đơn</span>
         <div class="row">
-          <label class="opt"><input type="checkbox" id="tamper"> Bóp méo tổng hóa đơn (lỗi mô phỏng)</label>
           <button type="button" class="asset" data-asset="assets/ai_lab/receipt_normal.png">Hóa đơn mẫu 1</button>
           <button type="button" class="asset" data-asset="assets/ai_lab/receipt_repeat.png">Hóa đơn mẫu 2</button>
         </div>
@@ -206,7 +205,7 @@
   function setStatus(text) { statusEl.textContent = text; }
 
   // ---------------------------------------------------------------- commands
-  // Protocol: {ailab: 1, cmd: 'ask'|'fault'|'importAsset'|'tamper'|'reset'|'flags'|'hello', value}
+  // Protocol: {ailab: 1, cmd: 'ask'|'fault'|'importAsset'|'reset'|'flags'|'hello', value}
   function sendPane(pane, cmd, value) {
     var v = value === undefined ? null : value;
     if (mock) { mockCommand(pane, cmd, v); return; }
@@ -421,9 +420,6 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll('input[name="fault"]'), function (r) {
       r.addEventListener('change', function () { send('fault', r.value === '' ? null : r.value); });
-    });
-    document.getElementById('tamper').addEventListener('change', function (e) {
-      send('tamper', e.target.checked);
     });
     document.getElementById('reset').addEventListener('click', function () {
       send('reset');

@@ -7,6 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../application/ai_lab_batch_providers.dart';
 import '../application/ai_lab_batch_runner.dart';
+import '../application/ai_lab_question.dart';
+import '../bench/device_bench_service.dart';
+import '../../../core/providers/app_providers.dart';
 
 /// "Chạy 40 câu" section of the AI Lab control panel: runs the benchmark
 /// questions through the mounted chat screen and copies the CSV.
@@ -17,56 +20,90 @@ class AiLabBatchSection extends ConsumerStatefulWidget {
   ConsumerState<AiLabBatchSection> createState() => _AiLabBatchSectionState();
 }
 
+/// Flag setting the batch runs under.
+enum AiLabBatchProfiles {
+  /// Whatever flags are active now (one pass).
+  current,
+
+  /// All flags OFF, then all ON: one CSV with both `b0` and `b1` rows.
+  b0ThenB1,
+}
+
 class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
   final List<AiLabBatchRow> _rows = [];
   StreamSubscription<AiLabBatchRow>? _subscription;
   bool _running = false;
+  bool _cancelled = false;
   int _repeats = 1;
+  bool _hundred = false;
+  AiLabBatchProfiles _profiles = AiLabBatchProfiles.current;
   int _total = 0;
   Object? _error;
+  String? _saved;
 
   @override
   void dispose() {
+    _cancelled = true;
     unawaited(_subscription?.cancel());
     super.dispose();
   }
 
+  FutureProvider<List<AiLabQuestion>> get _questionsProvider =>
+      _hundred ? aiLabQuestions100Provider : aiLabQuestionsProvider;
+
   Future<void> _start() async {
     setState(() {
       _running = true;
+      _cancelled = false;
       _error = null;
+      _saved = null;
       _total = 0;
       _rows.clear();
     });
     try {
-      final questions = await ref.read(aiLabQuestionsProvider.future);
+      final questions = await ref.read(_questionsProvider.future);
       final seeds = await ref.read(aiLabSeedExpectationsProvider.future);
       if (!mounted) return;
-      final runner = AiLabBatchRunner(
-        driver: ref.read(aiLabChatDriverProvider),
-        seedExpectations: seeds,
-        flagProfile: ref.read(aiLabFlagProfileProvider),
-        pause: ref.read(aiLabBatchPauseProvider),
-      );
-      setState(() => _total = questions.length * _repeats);
-      _subscription = runner
-          .run(questions: questions, repeats: _repeats)
-          .listen(
-            (row) {
-              if (mounted) setState(() => _rows.add(row));
-            },
-            onError: (Object error) {
-              if (mounted) {
-                setState(() {
-                  _error = error;
-                  _running = false;
-                });
-              }
-            },
-            onDone: () {
-              if (mounted) setState(() => _running = false);
-            },
-          );
+      final overrides = ref.read(aiFlagOverridesProvider);
+      final passes = switch (_profiles) {
+        AiLabBatchProfiles.current => [
+          (ref.read(aiLabFlagProfileProvider), null),
+        ],
+        AiLabBatchProfiles.b0ThenB1 => [('b0', false), ('b1', true)],
+      };
+      if (_profiles == AiLabBatchProfiles.b0ThenB1 && !overrides.canChange) {
+        throw StateError('Bản build này không cho đổi cờ (cần AI_LAB=true).');
+      }
+      setState(() => _total = questions.length * _repeats * passes.length);
+      for (final (label, flagsOn) in passes) {
+        if (_cancelled || !mounted) return;
+        if (flagsOn != null) {
+          overrides.setAll(flagsOn);
+          await Future<void>.delayed(ref.read(aiLabProfileSwitchDelayProvider));
+        }
+        final runner = AiLabBatchRunner(
+          driver: ref.read(aiLabChatDriverProvider),
+          seedExpectations: seeds,
+          flagProfile: label,
+          pause: ref.read(aiLabBatchPauseProvider),
+        );
+        final done = Completer<void>();
+        _subscription = runner
+            .run(questions: questions, repeats: _repeats)
+            .listen(
+              (row) {
+                if (mounted) setState(() => _rows.add(row));
+              },
+              onError: (Object error) {
+                if (!done.isCompleted) done.completeError(error);
+              },
+              onDone: () {
+                if (!done.isCompleted) done.complete();
+              },
+            );
+        await done.future;
+      }
+      if (mounted) setState(() => _running = false);
     } on Object catch (error) {
       if (mounted) {
         setState(() {
@@ -74,6 +111,23 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
           _running = false;
         });
       }
+    }
+  }
+
+  /// Writes `chat.csv` into the current device-bench session (same zip as
+  /// the OCR / voice results).
+  Future<void> _saveToSession() async {
+    try {
+      final service = ref.read(deviceBenchServiceProvider);
+      final session = await service.session();
+      final name = _hundred ? 'chat_100.csv' : 'chat_40.csv';
+      await session.file(name).writeAsString(aiLabBatchCsv(_rows), flush: true);
+      await service.noteSuite(
+        'chat ${_hundred ? 100 : 40} câu × $_repeats, ${_profiles.name}',
+      );
+      if (mounted) setState(() => _saved = '${session.id}/$name');
+    } on Object catch (error) {
+      if (mounted) setState(() => _saved = 'Không lưu được: $error');
     }
   }
 
@@ -89,15 +143,20 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final questionCount =
-        ref.watch(aiLabQuestionsProvider).valueOrNull?.length ?? 40;
-    final total = _total > 0 ? _total : questionCount * _repeats;
+        ref.watch(_questionsProvider).valueOrNull?.length ??
+        (_hundred ? 100 : 40);
+    final passCount = _profiles == AiLabBatchProfiles.b0ThenB1 ? 2 : 1;
+    final total = _total > 0 ? _total : questionCount * _repeats * passCount;
     final finished = !_running && _rows.isNotEmpty;
     final summary = aiLabBatchSummary(_rows);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Chạy 40 câu', style: theme.textTheme.labelLarge),
+        Text(
+          _hundred ? 'Chạy 100 câu' : 'Chạy 40 câu',
+          style: theme.textTheme.labelLarge,
+        ),
         const SizedBox(height: AppSpacing.xs),
         Text('Mở màn Chat trước khi chạy', style: theme.textTheme.bodySmall),
         const SizedBox(height: AppSpacing.sm),
@@ -115,6 +174,42 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
                   _total = 0;
                 }),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('40 câu')),
+            ButtonSegment(value: true, label: Text('100 câu')),
+          ],
+          selected: {_hundred},
+          onSelectionChanged: _running
+              ? null
+              : (value) => setState(() {
+                  _hundred = value.first;
+                  _total = 0;
+                }),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        SegmentedButton<AiLabBatchProfiles>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+              value: AiLabBatchProfiles.current,
+              label: Text('Cờ hiện tại'),
+            ),
+            ButtonSegment(
+              value: AiLabBatchProfiles.b0ThenB1,
+              label: Text('B0 rồi B1'),
+            ),
+          ],
+          selected: {_profiles},
+          onSelectionChanged: _running
+              ? null
+              : (value) => setState(() {
+                  _profiles = value.first;
+                  _total = 0;
+                }),
+        ),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.sm,
@@ -129,13 +224,20 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
               onPressed: _rows.isEmpty ? null : _copy,
               child: const Text('Sao chép CSV'),
             ),
+            TextButton(
+              key: const ValueKey('ai-lab-batch-save'),
+              onPressed: _running || _rows.isEmpty ? null : _saveToSession,
+              child: const Text('Lưu vào phiên đo'),
+            ),
             Text('${_rows.length}/$total', style: theme.textTheme.labelLarge),
           ],
         ),
         if (_error != null) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Lỗi: không chạy được bộ câu hỏi.',
+            _error is StateError
+                ? 'Lỗi: ${(_error! as StateError).message}'
+                : 'Lỗi: không chạy được bộ câu hỏi.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.error,
             ),
@@ -150,6 +252,7 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
             style: theme.textTheme.bodySmall,
           ),
         ],
+        if (_saved != null) Text(_saved!, style: theme.textTheme.bodySmall),
       ],
     );
   }

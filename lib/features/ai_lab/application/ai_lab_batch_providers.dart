@@ -14,6 +14,16 @@ final aiLabQuestionsProvider = FutureProvider<List<AiLabQuestion>>(
   (ref) => loadAiLabQuestions(rootBundle),
 );
 
+/// The extended set (Q01–Q40 unchanged + Q41–Q100).
+final aiLabQuestions100Provider = FutureProvider<List<AiLabQuestion>>(
+  (ref) => loadAiLabQuestions(rootBundle, path: aiLabQuestions100Asset),
+);
+
+/// Wait after switching B0/B1 so the flag providers settle before asking.
+final aiLabProfileSwitchDelayProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 2),
+);
+
 final aiLabSeedExpectationsProvider = FutureProvider<Map<String, String>>(
   (ref) => loadSeedExpectations(rootBundle),
 );

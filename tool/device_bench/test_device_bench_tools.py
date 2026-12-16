@@ -1,0 +1,248 @@
+"""Test các script đo trên máy: python -m unittest discover tool/device_bench"""
+
+import csv
+import io
+import json
+import sys
+import tempfile
+import unittest
+import wave
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import adb_sync  # noqa: E402
+import prepare_dataset as prep  # noqa: E402
+import summarize_device_bench as sdb  # noqa: E402
+
+ROOT = HERE.parents[1]
+
+
+def _csv_text(columns, rows):
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=columns, lineterminator="\n")
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({c: row.get(c, "") for c in columns})
+    return buffer.getvalue()
+
+
+def _dart_columns(name: str) -> list[str]:
+    """Danh sách cột trong device_bench_runner.dart (hợp đồng CSV hai phía)."""
+    source = (ROOT / "lib/features/ai_lab/bench/device_bench_runner.dart").read_text(encoding="utf-8")
+    start = source.index(f"const {name} = [")
+    block = source[start:source.index("];", start)]
+    return [line.strip().strip("',") for line in block.splitlines()[1:] if line.strip().startswith("'")]
+
+
+OCR_COLUMNS = _dart_columns("ocrBenchColumns")
+VOICE_COLUMNS = _dart_columns("voiceBenchColumns")
+THERMAL_COLUMNS = _dart_columns("thermalBenchColumns")
+
+
+class ContractTest(unittest.TestCase):
+    def test_columns_read_by_summarizer_exist_in_dart(self):
+        for column in ("config", "threads", "recognizer", "file", "cold_start", "wall_ms",
+                       "total_ms", "det_ms", "rec_ms", "kie_ms", "total_minor",
+                       "total_confidence", "date", "seller", "peak_rss_kb",
+                       "battery_temp_c", "error"):
+            self.assertIn(column, OCR_COLUMNS)
+        for column in ("threads", "audio_ms", "total_ms", "hypothesis", "reference",
+                       "route_hypothesis", "route_reference", "expected_route", "error"):
+            self.assertIn(column, VOICE_COLUMNS)
+        for column in ("pass", "elapsed_s", "wall_ms", "battery_temp_c", "thermal_status", "error"):
+            self.assertIn(column, THERMAL_COLUMNS)
+
+
+class MathTest(unittest.TestCase):
+    def test_wilson_matches_known_value(self):
+        low, high = sdb.wilson(27, 30)
+        self.assertAlmostEqual(low, 0.7438, places=3)
+        self.assertAlmostEqual(high, 0.9654, places=3)
+        self.assertEqual(sdb.wilson(0, 0), None)
+
+    def test_extract_amounts(self):
+        cases = {
+            "hôm nay ăn trưa hết ba mươi lăm nghìn": [35000],
+            "mua cà phê 35k": [35000],
+            "tiền nhà hai triệu rưỡi": [2_500_000],
+            "đổ xăng một trăm hai mươi nghìn và gửi xe năm nghìn": [120_000, 5000],
+            "chi 1.500.000 đồng": [1_500_000],
+            "tháng này tôi chi bao nhiêu": [],
+            "mười lăm nghìn": [15000],
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(sdb.extract_amounts(text), expected)
+
+    def test_seller_match_is_lenient(self):
+        self.assertTrue(sdb.seller_match("Bách Hóa Xanh", "BÁCH HÓA XANH - CN 123"))
+        self.assertFalse(sdb.seller_match("", "Coopmart"))
+        self.assertFalse(sdb.seller_match("Circle K", "Coopmart"))
+
+
+def _ocr_rows():
+    base = {"threads": "4", "recognizer": "int8", "config": "int8, 4 luồng", "total_confidence": "high",
+            "peak_rss_kb": "307200", "battery_temp_c": "30.0", "date": "2020-08-20", "seller": "Bách Hóa Xanh"}
+    return [
+        {**base, "file": "a.jpg", "cold_start": "true", "wall_ms": "2000", "total_ms": "1900", "total_minor": "50000"},
+        {**base, "file": "b.jpg", "cold_start": "false", "wall_ms": "400", "total_ms": "380",
+         "det_ms": "100", "rec_ms": "200", "kie_ms": "80", "total_minor": "99000"},
+        {**base, "file": "c.jpg", "cold_start": "false", "error": "boom"},
+    ]
+
+
+class OcrSummaryTest(unittest.TestCase):
+    def test_latency_skips_cold_start_and_errors_accuracy_counts_all_answers(self):
+        labels = {
+            "a.jpg": {"total": "50000", "date": "2020-08-20", "seller": "BÁCH HÓA XANH"},
+            "b.jpg": {"total": "100000", "date": "2020-08-21", "seller": ""},
+        }
+        [row] = sdb.summarize_ocr(_ocr_rows(), labels)
+        self.assertEqual(row["runs"], 3)
+        self.assertEqual(row["errors"], 1)
+        self.assertEqual(row["wall_p50"], 400)
+        self.assertEqual(row["det_p50"], 100)
+        self.assertEqual(row["peak_rss_mb"], 300)
+        self.assertEqual((row["total_acc"]["k"], row["total_acc"]["n"]), (1, 2))
+        self.assertEqual((row["date_acc"]["k"], row["date_acc"]["n"]), (1, 2))
+        self.assertEqual((row["seller_acc"]["k"], row["seller_acc"]["n"]), (1, 1))
+
+
+class ThermalSummaryTest(unittest.TestCase):
+    def test_drift_between_first_and_last_three(self):
+        rows = [{"pass": str(i), "elapsed_s": str(i * 2), "wall_ms": str(ms), "battery_temp_c": str(t),
+                 "thermal_status": "0" if i < 5 else "2"}
+                for i, (ms, t) in enumerate([(400, 30), (410, 31), (400, 31), (450, 33), (480, 34), (500, 36)], 1)]
+        result = sdb.summarize_thermal(rows)
+        self.assertEqual(result["first3_ms"], 400)
+        self.assertEqual(result["last3_ms"], 480)
+        self.assertAlmostEqual(result["drift_pct"], 20.0)
+        self.assertEqual((result["temp_start_c"], result["temp_end_c"]), (30, 36))
+        self.assertEqual(result["max_thermal_status"], 2)
+
+
+class VoiceSummaryTest(unittest.TestCase):
+    def test_wer_rtf_amount_and_route(self):
+        rows = [
+            {"threads": "4", "cold_start": "false", "audio_ms": "2000", "total_ms": "400",
+             "reference": "Hôm nay ăn trưa hết 35k", "hypothesis": "hôm nay ăn trưa hết ba mươi lăm nghìn",
+             "route_reference": "command", "route_hypothesis": "command", "expected_route": "command"},
+            {"threads": "4", "cold_start": "false", "audio_ms": "3000", "total_ms": "600",
+             "reference": "tháng này tôi chi bao nhiêu", "hypothesis": "tháng này tôi chi bao nhiêu",
+             "route_reference": "local", "route_hypothesis": "local", "expected_route": "local"},
+        ]
+        [row] = sdb.summarize_voice(rows)
+        self.assertAlmostEqual(row["rtf"], 0.2)
+        self.assertEqual(row["amount_match"]["k"], 1)
+        self.assertEqual(row["route_expected"]["k"], 2)
+        # "35k" (1 từ) so với "ba mươi lăm nghìn" (4 từ): 1 thay + 3 chèn trên 12 từ gốc.
+        self.assertAlmostEqual(row["wer_pct"], 100 * 4 / 12)
+
+
+class BundleTest(unittest.TestCase):
+    def test_zip_session_to_markdown(self):
+        chat_csv = (ROOT / "tool/benchmark/fixtures").glob("*.csv")
+        chat_text = next(iter(sorted(chat_csv))).read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "finmi_bench_x.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                prefix = "finmi_bench_x/"
+                archive.writestr(prefix + "manifest.json", json.dumps({
+                    "session": "finmi_bench_x", "buildMode": "profile",
+                    "device": {"manufacturer": "Acme", "model": "X1", "totalRamMb": 6144, "cpuCores": 8},
+                }))
+                archive.writestr(prefix + "ocr.csv", _csv_text(OCR_COLUMNS, _ocr_rows()))
+                archive.writestr(prefix + "labels.csv", "file,total,date,seller\nb.jpg,99000,,\n")
+                archive.writestr(prefix + "chat_40.csv", chat_text)
+            summary = sdb.summarize_bundle(sdb.load_bundle(path))
+        md = sdb.to_markdown(summary)
+        self.assertIn("### Thiết bị: Acme X1", md)
+        self.assertIn("RAM 6,0 GB", md)
+        self.assertIn("| int8, 4 luồng | 3 | 1 | 400 |", md)
+        self.assertIn("1/1 (100,0%;", md)
+        self.assertIn("#### Chat (chat_40.csv)", md)
+
+
+def _write_wav(path: Path, rate=16000, channels=1):
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(channels)
+        handle.setsampwidth(2)
+        handle.setframerate(rate)
+        handle.writeframes(b"\0\0" * channels * 160)
+
+
+class PrepareTest(unittest.TestCase):
+    def test_parse_total_and_date(self):
+        self.assertEqual(prep.parse_total("Tổng tiền: 133.000đ"), 133000)
+        self.assertEqual(prep.parse_total("50,000.00"), 50000)
+        self.assertEqual(prep.parse_total("TỔNG 1 234 000"), 1234000)
+        self.assertIsNone(prep.parse_total("không có"))
+        self.assertEqual(prep.parse_date("Ngày: 20/08/2020 10:20"), "2020-08-20")
+        self.assertEqual(prep.parse_date("05-09-20"), "2020-09-05")
+        self.assertEqual(prep.parse_date("99/99/2020"), "")
+
+    def test_build_from_mcocr_and_voice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            images = tmp / "img" / "sub"
+            images.mkdir(parents=True)
+            for name in ("x1.jpg", "x2.jpg", "x3.jpg"):
+                (images / name).write_bytes(b"jpg")
+            (tmp / "ids.csv").write_text("image_id\nx2.jpg\nx1.jpg\nmissing.jpg\n", encoding="utf-8")
+            (tmp / "mcocr.csv").write_text(_csv_text(
+                ["img_id", "anno_texts", "anno_labels"],
+                [{"img_id": "x1.jpg", "anno_texts": "Coopmart|||Ngày 01/02/2021|||Tổng: 45.000",
+                  "anno_labels": "SELLER|||TIMESTAMP|||TOTAL_COST"}],
+            ), encoding="utf-8")
+            voice = tmp / "voice"
+            voice.mkdir()
+            _write_wav(voice / "ok.wav")
+            _write_wav(voice / "bad.wav", rate=44100)
+            (tmp / "tr.csv").write_text(
+                "file,text,expected_route\nok.wav,tháng này tôi chi bao nhiêu,local\nbad.wav,xin chào,\n",
+                encoding="utf-8")
+            out = tmp / "bench"
+            args = prep.parse_args([
+                "--out", str(out), "--images", str(tmp / "img"), "--ids-from", str(tmp / "ids.csv"),
+                "--mcocr-csv", str(tmp / "mcocr.csv"), "--voice-dir", str(voice),
+                "--transcripts", str(tmp / "tr.csv"),
+            ])
+            original = prep.shutil.which
+            prep.shutil.which = lambda name: None  # không có ffmpeg: tệp sai định dạng bị bỏ qua
+            try:
+                report = prep.build(args)
+            finally:
+                prep.shutil.which = original
+            self.assertEqual(report["ocr"], {"images": 2, "labelled": 1, "missing": ["missing.jpg"]})
+            self.assertEqual(sorted(p.name for p in (out / "ocr").glob("*.jpg")), ["x1.jpg", "x2.jpg"])
+            self.assertEqual((out / "ocr" / "labels.csv").read_text(encoding="utf-8"),
+                             "file,total,date,seller\nx1.jpg,45000,2021-02-01,Coopmart\n")
+            self.assertEqual(report["voice"], {"clips": 1, "copied": 1, "skipped": 1})
+            self.assertIn("ok.wav,tháng này tôi chi bao nhiêu,local",
+                          (out / "voice" / "transcripts.csv").read_text(encoding="utf-8"))
+
+
+class AdbTest(unittest.TestCase):
+    def test_package_paths_follow_flavor(self):
+        self.assertEqual(adb_sync.device_dir(""),
+                         "/sdcard/Android/data/vn.hoadoninsight.hoadon_insight/files/bench")
+        self.assertIn("hoadon_insight.dev/files", adb_sync.device_dir("dev"))
+        self.assertIn("hoadon_insight/files", adb_sync.device_dir("production"))
+
+    def test_push_skips_results_and_pull_targets_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("ocr", "voice", "results"):
+                (Path(tmp) / name).mkdir()
+            steps = adb_sync.commands("push", "dev", Path(tmp), "SER1")
+            self.assertEqual(steps[0][:4], ["adb", "-s", "SER1", "shell"])
+            pushed = [Path(step[-2]).name for step in steps[1:]]
+            self.assertEqual(pushed, ["ocr", "voice"])
+            [pull] = adb_sync.commands("pull", "", Path(tmp), None)
+            self.assertTrue(pull[2].endswith("/files/bench/results"))
+
+
+if __name__ == "__main__":
+    unittest.main()
