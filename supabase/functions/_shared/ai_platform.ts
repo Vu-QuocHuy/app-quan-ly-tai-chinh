@@ -1,9 +1,9 @@
-// Shared Gemini usage and server-side feature flag helpers.
+// Shared 9Router usage and server-side feature flag helpers.
 // Kept free of network I/O so it can be unit tested with `deno test`.
 
 type JsonObject = Record<string, unknown>;
 
-export type AiProvider = "gemini";
+export type AiProvider = "9router";
 
 export type AiUsage = {
   inputTokens: number;
@@ -49,29 +49,39 @@ function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Gemini `generateContent` → `usageMetadata`. */
-export function geminiUsage(payload: unknown): AiUsage | null {
-  if (!isObject(payload) || !isObject(payload.usageMetadata)) return null;
-  const usage = payload.usageMetadata;
-  const inputTokens = count(usage.promptTokenCount);
-  const outputTokens = count(usage.candidatesTokenCount);
-  const thinkingTokens = count(usage.thoughtsTokenCount);
-  const cachedTokens = count(usage.cachedContentTokenCount);
-  const reportedTotal = count(usage.totalTokenCount);
+/** OpenAI-compatible `usage` returned by 9Router chat completions. */
+export function ninerRouterUsage(payload: unknown): AiUsage | null {
+  if (!isObject(payload) || !isObject(payload.usage)) return null;
+  const usage = payload.usage;
+  const inputTokens = count(usage.prompt_tokens ?? usage.input_tokens);
+  const outputTokens = count(usage.completion_tokens ?? usage.output_tokens);
+  const completionDetails = isObject(usage.completion_tokens_details)
+    ? usage.completion_tokens_details
+    : isObject(usage.output_tokens_details)
+    ? usage.output_tokens_details
+    : {};
+  const promptDetails = isObject(usage.prompt_tokens_details)
+    ? usage.prompt_tokens_details
+    : isObject(usage.input_tokens_details)
+    ? usage.input_tokens_details
+    : {};
+  const thinkingTokens = count(completionDetails.reasoning_tokens);
+  const cachedTokens = count(promptDetails.cached_tokens);
+  const reportedTotal = count(usage.total_tokens);
   return {
     inputTokens,
     outputTokens,
     thinkingTokens,
     cachedTokens,
-    totalTokens: reportedTotal > 0 ? reportedTotal : inputTokens + outputTokens + thinkingTokens,
+    totalTokens: reportedTotal > 0 ? reportedTotal : inputTokens + outputTokens,
   };
 }
 
-/** Gemini reports token-limited output with finishReason = MAX_TOKENS. */
-export function isOutputTruncated(payload: unknown): boolean {
-  if (!isObject(payload)) return false;
-  const candidate = Array.isArray(payload.candidates) ? payload.candidates[0] : null;
-  return isObject(candidate) && candidate.finishReason === "MAX_TOKENS";
+/** OpenAI-compatible chat completions use `finish_reason = length`. */
+export function isNinerRouterOutputTruncated(payload: unknown): boolean {
+  if (!isObject(payload) || !Array.isArray(payload.choices)) return false;
+  const choice = payload.choices[0];
+  return isObject(choice) && choice.finish_reason === "length";
 }
 
 /** Debug-only `x-finmi-flags` overrides for known AI flags. */
@@ -132,15 +142,3 @@ export function shouldRefundQuota(status: number, code: string): boolean {
   return status >= 500 || code === "MODEL_RATE_LIMITED";
 }
 
-/** Gemini `responseJsonSchema` rejects some JSON Schema meta keywords. */
-export function sanitizeSchemaForGemini(schema: unknown, isPropertyMap = false): unknown {
-  if (Array.isArray(schema)) return schema.map((item) => sanitizeSchemaForGemini(item));
-  if (!isObject(schema)) return schema;
-  const result: JsonObject = {};
-  for (const [key, value] of Object.entries(schema)) {
-    // Keys of a `properties` map are field names (a field may be called "title").
-    if (!isPropertyMap && (key === "$schema" || key === "$id" || key === "title" || key === "$comment")) continue;
-    result[key] = sanitizeSchemaForGemini(value, !isPropertyMap && key === "properties");
-  }
-  return result;
-}

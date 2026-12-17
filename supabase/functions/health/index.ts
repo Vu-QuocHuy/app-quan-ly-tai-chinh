@@ -99,7 +99,19 @@ function originAllowlistEnforced(requiredName: string, originsName: string): boo
 }
 
 function aiProviderConfigured(): boolean {
-  return Boolean(Deno.env.get("GEMINI_API_KEY")?.trim());
+  const apiKey = Deno.env.get("NINER_ROUTER_API_KEY")?.trim();
+  const model = Deno.env.get("NINER_ROUTER_MODEL")?.trim();
+  if (!isConfiguredSecret(apiKey) || !isConfiguredSecret(model)) return false;
+  try {
+    const url = new URL(Deno.env.get("NINER_ROUTER_BASE_URL")?.trim() || "https://finmi.ddns.net/v1");
+    return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+function isConfiguredSecret(value: string | undefined): boolean {
+  return Boolean(value && value !== "__FILL_IN_SUPABASE_DASHBOARD__");
 }
 
 function normalizeOrigin(value: string): string | null {

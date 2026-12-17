@@ -1,11 +1,10 @@
 import {
   evaluateAiFlags,
   flagSetLabel,
-  geminiUsage,
-  isOutputTruncated,
+  isNinerRouterOutputTruncated,
+  ninerRouterUsage,
   parseFlagOverrides,
   rolloutBucket,
-  sanitizeSchemaForGemini,
   shouldRefundQuota,
 } from "./ai_platform.ts";
 
@@ -15,11 +14,17 @@ function assertEquals(actual: unknown, expected: unknown, message = "") {
   if (a !== e) throw new Error(`${message} expected ${e}, got ${a}`);
 }
 
-Deno.test("geminiUsage reads thinking tokens from usageMetadata", () => {
-  assertEquals(geminiUsage({
-    usageMetadata: {promptTokenCount: 1200, candidatesTokenCount: 300, thoughtsTokenCount: 900, totalTokenCount: 2400},
-  }), {inputTokens: 1200, outputTokens: 300, thinkingTokens: 900, cachedTokens: 0, totalTokens: 2400});
-  assertEquals(geminiUsage({candidates: []}), null);
+Deno.test("ninerRouterUsage reads OpenAI-compatible token usage", () => {
+  assertEquals(ninerRouterUsage({
+    usage: {
+      prompt_tokens: 1200,
+      completion_tokens: 1200,
+      total_tokens: 2400,
+      prompt_tokens_details: {cached_tokens: 100},
+      completion_tokens_details: {reasoning_tokens: 900},
+    },
+  }), {inputTokens: 1200, outputTokens: 1200, thinkingTokens: 900, cachedTokens: 100, totalTokens: 2400});
+  assertEquals(ninerRouterUsage({choices: []}), null);
 });
 
 Deno.test("flag overrides only accept known AI flags", () => {
@@ -48,17 +53,8 @@ Deno.test("quota refund policy", () => {
   assertEquals(shouldRefundQuota(400, "INVALID_BODY"), false);
 });
 
-Deno.test("sanitizeSchemaForGemini drops meta keywords recursively", () => {
-  assertEquals(sanitizeSchemaForGemini({
-    $schema: "x",
-    title: "t",
-    type: "object",
-    properties: {a: {type: "string", title: "inner"}, title: {type: "string"}},
-  }), {type: "object", properties: {a: {type: "string"}, title: {type: "string"}}});
-});
-
-Deno.test("isOutputTruncated detects Gemini token limit", () => {
-  assertEquals(isOutputTruncated({candidates: [{finishReason: "MAX_TOKENS"}]}), true);
-  assertEquals(isOutputTruncated({candidates: [{finishReason: "STOP"}]}), false);
-  assertEquals(isOutputTruncated(null), false);
+Deno.test("isNinerRouterOutputTruncated detects chat completion token limit", () => {
+  assertEquals(isNinerRouterOutputTruncated({choices: [{finish_reason: "length"}]}), true);
+  assertEquals(isNinerRouterOutputTruncated({choices: [{finish_reason: "stop"}]}), false);
+  assertEquals(isNinerRouterOutputTruncated(null), false);
 });

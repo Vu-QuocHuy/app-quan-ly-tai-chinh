@@ -1,11 +1,11 @@
 # Supabase Edge Functions
 
-`ai-api` chỉ cung cấp chatbot online và tạo bản nháp giao dịch. Chatbot dùng
-Gemini; OCR hóa đơn, phân loại merchant và nhận dạng giọng nói chạy local, không
+`ai-api` chỉ cung cấp chatbot online và tạo bản nháp giao dịch. Chatbot gọi GPT
+qua 9Router; OCR hóa đơn, phân loại merchant và nhận dạng giọng nói chạy local, không
 gửi ảnh hoặc âm thanh lên API. Các action được hỗ trợ:
 
-- `chat`: Gemini trả lời câu hỏi từ facts được whitelist.
-- `assistant_command`: Gemini trích xuất lệnh trợ lý cho các thao tác được hỗ trợ.
+- `chat`: GPT trả lời câu hỏi từ facts được whitelist.
+- `assistant_command`: GPT trích xuất lệnh trợ lý cho các thao tác được hỗ trợ.
 - `draft_transaction`: trích xuất bản nháp thu/chi từ tin nhắn; không ghi dữ liệu cho tới khi người dùng xác nhận trong app.
 
 Ảnh hóa đơn chỉ được đọc bằng model ONNX trên thiết bị; backend không còn nhận
@@ -28,7 +28,7 @@ không ảnh hưởng nếu migration dọn dẹp sau này xóa bảng/RPC tươ
 `health` là endpoint GET/HEAD công khai, chỉ trả trạng thái sống tối giản và
 không kiểm tra hay tiết lộ secret. Khi đặt `HEALTHCHECK_SECRET` tối thiểu 32 ký
 tự, thêm `?check=readiness` cùng header `X-Health-Secret` để kiểm tra migration
-metrics, cấu hình Gemini, worker secret và Supabase anon
+metrics, cấu hình 9Router, worker secret và Supabase anon
 key; readiness cũng kiểm tra sync metrics, feature flags, cost budget/usage, hai
 private Storage bucket (`receipt-images`, `invoice-backups`) và telemetry lỗi
 client; readiness production bắt buộc
@@ -44,9 +44,9 @@ Các bản chat cũ trên Supabase được giữ nguyên để tránh xóa dữ
 nhưng app không tải hoặc hiển thị chúng. Chat online chỉ gửi facts được whitelist:
 số liệu tổng hợp, tối đa 3 khoản định kỳ và tối đa 5 hóa đơn gần đây (tên, ngày,
 số tiền). Invoice ID, dòng hóa đơn, kết quả tìm kiếm và danh mục tùy chỉnh không
-được gửi. Câu hỏi tài chính được trả lời bằng Gemini. Khi nhận diện câu mô tả giao dịch, action
+được gửi. Câu hỏi tài chính được trả lời bằng GPT qua 9Router. Khi nhận diện câu mô tả giao dịch, action
 `draft_transaction` gửi nội dung câu đó cùng ngày hiện tại và tên/mã danh mục cần
-thiết tới Gemini; bản nháp không được lưu trong chat hay database. App chỉ ghi
+thiết tới GPT qua 9Router; bản nháp không được lưu trong chat hay database. App chỉ ghi
 khoản thu/chi vào local outbox sau khi người dùng xác nhận.
 
 Ảnh và âm thanh không được gửi đến Edge Function. OCR hóa đơn và nhận dạng
@@ -60,7 +60,9 @@ Không ghi API key vào file hoặc Git:
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
 supabase secrets set AI_FLAG_ENVIRONMENT=production  # dev/staging cho project thử nghiệm
-supabase secrets set GEMINI_API_KEY=your_gemini_api_key
+supabase secrets set NINER_ROUTER_BASE_URL=https://finmi.ddns.net/v1
+supabase secrets set NINER_ROUTER_API_KEY=your_9router_api_key
+supabase secrets set NINER_ROUTER_MODEL=your_9router_model_id
 supabase secrets set AI_WORKER_SECRET=at-least-32-random-characters
 supabase secrets set HEALTHCHECK_SECRET=another-at-least-32-random-characters
 supabase functions deploy ai-api
@@ -184,6 +186,7 @@ supabase functions serve ai-api
 ```
 
 Lệnh local cần Docker theo yêu cầu của Supabase CLI. Gửi yêu cầu bằng phiên đăng
-nhập Supabase như khi chạy ứng dụng. Cấu hình `GEMINI_API_KEY` để gọi Gemini
-cho chatbot. OCR và nhận dạng giọng nói local không cần secret. Không commit
+nhập Supabase như khi chạy ứng dụng. Cấu hình `NINER_ROUTER_API_KEY`,
+`NINER_ROUTER_MODEL` và `NINER_ROUTER_BASE_URL` để gọi GPT qua 9Router.
+OCR và nhận dạng giọng nói local không cần secret. Không commit
 `.env`.
