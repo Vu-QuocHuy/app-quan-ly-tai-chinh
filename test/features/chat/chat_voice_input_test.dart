@@ -1,13 +1,11 @@
 import "dart:async";
 import "dart:io";
-import "dart:typed_data";
 
 import "package:flutter/material.dart";
 import "package:flutter_localizations/flutter_localizations.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:hoadon_insight/core/providers/app_providers.dart";
 import "package:hoadon_insight/features/chat/data/local_onnx_speech_service.dart";
 import "package:hoadon_insight/features/chat/domain/chat_privacy_policy.dart";
 import "package:hoadon_insight/features/chat/presentation/chat_screen.dart";

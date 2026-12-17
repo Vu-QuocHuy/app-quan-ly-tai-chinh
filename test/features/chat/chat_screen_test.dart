@@ -22,12 +22,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hoadon_insight/shared/widgets/finmi_assistant_button.dart';
 import 'package:hoadon_insight/app/theme/app_theme.dart';
 
-/// B1 chat flags: local router + merged calls (+ on-device classification).
+/// B1 chat flags: local router + merged calls (classification is always
+/// on-device since the classifyLocal flag was removed).
 const _chatOptimized = FeatureFlags(
   aiOptimizations: {
     AiOptimizationFlag.chatLocalRouter,
     AiOptimizationFlag.chatMergeCalls,
-    AiOptimizationFlag.classifyLocal,
   },
 );
 

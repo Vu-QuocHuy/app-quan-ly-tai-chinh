@@ -13,7 +13,7 @@ Các đường dẫn sau bị gitignore hoặc chưa được theo dõi; máy m�
 | `mcocr_train_df.csv` | Nhãn gốc MC-OCR | chuẩn bị nhãn |
 | `artifacts/ocr4/` | Dump OCR (`dumps/*.jsonl`), `split4.json`, `locked_ids.txt`, `uit_gt.jsonl`, các `report_*.json` | `eval_fields_test.dart`, `debug_one_test.dart` |
 | `artifacts/ocr_step1/` | Kết quả đo giai đoạn 1 (dev150, `compare_b1_30.json`). `eval_fields_test.dart` mặc định đọc `artifacts/ocr_step1/split.jsonl`; file này hiện **không có** trên máy, truyền `SPLIT=` trỏ tới file nhãn khác (ví dụ `artifacts/ocr4/split4.json`, kiểm tra schema trước) | `eval_fields_test.dart` |
-| `artifacts/tv1/` | Mẫu và kết quả benchmark B0/B1 (cloud) | `benchmark_tv1_receipts.py`, `replay_tv1_warnings_test.dart` |
+| `artifacts/tv1/` | Mẫu và kết quả benchmark B0/B1 (cloud) | `benchmark_tv1_receipts.py` (kết quả lịch sử; `replay_tv1_warnings_test.dart` đã bỏ cùng luồng đọc hóa đơn bằng Gemini) |
 | `artifacts/distilled_receipt_lines/`, `artifacts/viesvtr_finetuned/`, `artifacts/viesvtr_quantized/` | Bộ Gold distillation và các bản model ONNX | kernel fine-tune/quant, `merge_dual_teacher_consensus.py` |
 | `output/` | Đầu ra thô của hai teacher VLM (`gemma3_4b/`, `qwen3_4b/`...) | `merge_dual_teacher_consensus.py` |
 | `android/app/src/main/assets/ocr/` | `ppocrv6_tiny_det.onnx`, `viesvtr_int8_static.onnx` (bản đang đóng gói) | `ocr_mirror_dump.py` (làm `--det`, `--rec`) |
@@ -73,7 +73,6 @@ Các bước này sinh nhãn dòng hàng bằng hai VLM và fine-tune recognizer
 |---|---|---|---|
 | `benchmark_vlm_receipts.py` | Thư viện dùng chung (đọc nhãn Gold, đăng nhập, gọi API) cho `benchmark_tv1_receipts.py`; cũng chạy độc lập | `python3 tool/benchmark_vlm_receipts.py --help` | TN |
 | `export_ocr_payloads_test.dart` | Xuất đúng byte ảnh app gửi đi cho một mẫu cố định | `FINMI_BENCH_SAMPLE=... FINMI_BENCH_PAYLOAD_DIR=... flutter test tool/export_ocr_payloads_test.dart` | TN |
-| `replay_tv1_warnings_test.dart` | Phát lại kết quả B1 đã lưu để đếm cảnh báo tổng tiền | `flutter test tool/replay_tv1_warnings_test.dart --no-pub` (đọc `artifacts/tv1/`) | TN |
 | `benchmark/` | Đo chat 40 câu, failover 429, vẽ biểu đồ báo cáo (`make_charts.py`, `summarize_chat.py`, `validate_chat_questions.py`, `failover.ts`, test và fixture) | Ví dụ: `python tool/benchmark/summarize_chat.py chat_b0.csv chat_b1.csv`; `deno run ... tool/benchmark/failover.ts` | TN |
 | `eval_finmi_ai.mjs` | Đánh giá ngữ nghĩa bộ phân tích câu lệnh trên backend đã deploy (chỉ gọi endpoint planner, không ghi sổ) | `deno run ... tool/eval_finmi_ai.mjs` với `FINMI_AI_URL`, `FINMI_AI_ACCESS_TOKEN`, `FINMI_AI_PUBLISHABLE_KEY` | TN |
 | `ai_lab/make_sample_receipts.py` | Sinh hai hóa đơn mẫu tổng hợp cho AI Lab (`assets/ai_lab/`) | `python tool/ai_lab/make_sample_receipts.py` (cần Pillow) | Dev |
