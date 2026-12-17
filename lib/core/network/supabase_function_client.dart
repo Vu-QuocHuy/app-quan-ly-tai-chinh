@@ -7,7 +7,6 @@ import '../errors/app_exception.dart';
 import '../monitoring/ai_lab_store.dart';
 import '../monitoring/ai_telemetry.dart';
 import 'debug_headers.dart';
-import 'function_error.dart';
 
 /// Small adapter around Supabase Edge Functions.
 ///
@@ -46,7 +45,6 @@ class SupabaseFunctionClient {
             ? aiDebugHeaders(
                 flagsHeader: AiFlagOverrides.instance.headerValue,
                 debug: AiLabConfig.tooling,
-                fault: AiLabStore.instance.fault,
               )
             : null,
         abortSignal: abortSignal,
@@ -64,9 +62,6 @@ class SupabaseFunctionClient {
     } on http.RequestAbortedException {
       throw const RequestCancelledException();
     } on Object catch (error) {
-      if (AiLabConfig.tooling && functionErrorCode(error) == 'AI_DEGRADED') {
-        AiLabStore.instance.markDegraded();
-      }
       throw NetworkException(errorMessage, cause: error);
     } finally {
       stopwatch.stop();

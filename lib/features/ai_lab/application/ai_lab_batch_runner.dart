@@ -21,7 +21,6 @@ const aiLabBatchCsvColumns = [
   'thinking_tokens',
   'cached_tokens',
   'truncated_calls',
-  'failover',
   'provider',
 ];
 
@@ -48,7 +47,6 @@ class AiLabBatchRow {
     this.thinkingTokens,
     this.cachedTokens,
     this.truncatedCalls = 0,
-    this.failover = false,
     this.provider,
   });
 
@@ -69,7 +67,6 @@ class AiLabBatchRow {
   final int? thinkingTokens;
   final int? cachedTokens;
   final int truncatedCalls;
-  final bool failover;
   final String? provider;
 
   AiLabBatchRow copyWith({
@@ -95,7 +92,6 @@ class AiLabBatchRow {
     thinkingTokens: thinkingTokens,
     cachedTokens: cachedTokens,
     truncatedCalls: truncatedCalls,
-    failover: failover,
     provider: provider,
   );
 
@@ -115,7 +111,6 @@ class AiLabBatchRow {
     thinkingTokens ?? '',
     cachedTokens ?? '',
     truncatedCalls,
-    failover,
     provider ?? '',
   ];
 }
@@ -175,7 +170,6 @@ class AiLabBatchRunner {
       thinkingTokens: outcome.thinkingTokens,
       cachedTokens: outcome.cachedTokens,
       truncatedCalls: outcome.truncatedCalls,
-      failover: outcome.failover,
       provider: outcome.provider,
     );
   }

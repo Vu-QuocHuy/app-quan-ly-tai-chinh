@@ -2,8 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../errors/app_exception.dart';
 
-/// The structured `code` an Edge Function put in its error body
-/// (for example `AI_DEGRADED` or `MODEL_RATE_LIMITED`), or `null`.
+/// The structured `code` an Edge Function put in its error body, or `null`.
 ///
 /// Looks through [NetworkException.cause], because `SupabaseFunctionClient`
 /// wraps the original [FunctionException].

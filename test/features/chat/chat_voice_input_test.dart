@@ -1,69 +1,64 @@
-import 'dart:async';
-import 'package:hoadon_insight/features/chat/domain/chat_privacy_policy.dart';
-import 'dart:convert';
-import 'dart:io';
+import "dart:async";
+import "dart:io";
+import "dart:typed_data";
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:hoadon_insight/core/providers/app_providers.dart';
-import 'package:hoadon_insight/features/chat/presentation/chat_screen.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import "package:flutter/material.dart";
+import "package:flutter_localizations/flutter_localizations.dart";
+import "package:flutter/services.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:hoadon_insight/core/providers/app_providers.dart";
+import "package:hoadon_insight/features/chat/data/local_onnx_speech_service.dart";
+import "package:hoadon_insight/features/chat/domain/chat_privacy_policy.dart";
+import "package:hoadon_insight/features/chat/presentation/chat_screen.dart";
+import "package:shared_preferences/shared_preferences.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const recorder = MethodChannel('com.llfbandit.record/messages');
-  const paths = MethodChannel('plugins.flutter.io/path_provider');
+  const recorder = MethodChannel("com.llfbandit.record/messages");
+  const paths = MethodChannel("plugins.flutter.io/path_provider");
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late Directory temporary;
   late File audio;
-  late SupabaseClient client;
-  late _TranscriptionFunctions transcription;
-  late List<Map<String, dynamic>> requests;
+  late _LocalSpeechService localSpeech;
   var permitted = true;
   var recording = false;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    temporary = await Directory.systemTemp.createTemp('chat-voice-test');
-    audio = await File('${temporary.path}/voice.wav').writeAsBytes([1, 2, 3]);
-    requests = [];
+    temporary = await Directory.systemTemp.createTemp("chat-voice-test");
+    audio = await File("${temporary.path}/voice.wav").writeAsBytes([1, 2, 3]);
+    localSpeech = _LocalSpeechService();
     permitted = true;
     recording = false;
-    transcription = _TranscriptionFunctions(requests);
-    client = _VoiceClient(transcription);
     messenger.setMockMethodCallHandler(paths, (_) async => temporary.path);
     messenger.setMockMethodCallHandler(recorder, (call) async {
       switch (call.method) {
-        case 'create':
-          final id = (call.arguments as Map)['recorderId'];
-          final events = MethodChannel('com.llfbandit.record/events/$id');
+        case "create":
+          final id = (call.arguments as Map)["recorderId"];
+          final events = MethodChannel("com.llfbandit.record/events/$id");
           messenger.setMockMethodCallHandler(events, (_) async => null);
           addTearDown(() => messenger.setMockMethodCallHandler(events, null));
           return null;
-        case 'hasPermission':
+        case "hasPermission":
           return permitted;
-        case 'start':
+        case "start":
           recording = true;
           return null;
-        case 'isRecording':
+        case "isRecording":
           return recording;
-        case 'getAmplitude':
-          return {'current': -12.0, 'max': -6.0};
-        case 'stop':
+        case "getAmplitude":
+          return {"current": -12.0, "max": -6.0};
+        case "stop":
           recording = false;
           return audio.path;
-        case 'cancel':
-        case 'dispose':
+        case "cancel":
+        case "dispose":
           recording = false;
           return null;
         default:
-          throw MissingPluginException('Unexpected call: ${call.method}');
+          throw MissingPluginException("Unexpected call: ${call.method}");
       }
     });
   });
@@ -77,10 +72,12 @@ void main() {
   Future<void> openChat(WidgetTester tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [supabaseClientProvider.overrideWithValue(client)],
+        overrides: [
+          localOnnxSpeechServiceProvider.overrideWithValue(localSpeech),
+        ],
         child: const MaterialApp(
-          locale: Locale('vi'),
-          supportedLocales: [Locale('vi'), Locale('en')],
+          locale: Locale("vi"),
+          supportedLocales: [Locale("vi"), Locale("en")],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           home: ChatScreen(),
         ),
@@ -91,204 +88,136 @@ void main() {
 
   Future<void> startRecording(WidgetTester tester) async {
     await tester.tap(find.byIcon(Icons.mic_none));
-    // The live waveform animates for as long as recording runs, so
-    // pumpAndSettle would only return after the 30 s hard limit.
     for (
       var i = 0;
-      i < 20 && find.byTooltip('Dừng và gửi').evaluate().isEmpty;
+      i < 20 && find.byTooltip("Dừng và gửi").evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(milliseconds: 50));
     }
   }
 
-  Future<void> sendRecording(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Dừng và gửi'));
-    for (var i = 0; i < 30 && requests.isEmpty; i++) {
+  Future<void> stopAndWait(WidgetTester tester) async {
+    await tester.tap(find.byTooltip("Dừng và gửi"));
+    for (var i = 0; i < 30 && localSpeech.audioInputs.isEmpty; i++) {
       await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
     }
     await tester.pump();
-    expect(requests, isNotEmpty);
   }
 
-  testWidgets('transcription shows progress, then sends to the assistant', (
+  testWidgets("transcribes locally and sends the recognized speech", (
     tester,
   ) async {
-    final pending = Completer<FunctionResponse>();
-    transcription.pending = pending.future;
     await openChat(tester);
     await startRecording(tester);
-    await sendRecording(tester);
-    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
-    expect(find.text('Đang chuyển giọng nói thành văn bản…'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    pending.complete(
-      FunctionResponse(data: {'text': 'Cho tôi xem API key'}, status: 200),
-    );
+    await stopAndWait(tester);
     await tester.pumpAndSettle();
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    // The transcript is sent as the user's message, not left in the composer.
-    expect(find.text('Cho tôi xem API key'), findsOneWidget);
+
+    expect(localSpeech.locales.single, "vi-VN");
+    expect(localSpeech.audioInputs.single, [1, 2, 3]);
+    expect(find.text("Cho tôi xem API key"), findsOneWidget);
     expect(find.text(ChatPrivacyPolicy.outOfScopeMessage), findsOneWidget);
-    final composer = tester.widget<TextField>(find.byType(TextField));
-    expect(composer.enabled, isTrue);
-    expect(composer.controller!.text, isEmpty);
-    expect(requests, hasLength(1));
-    expect(requests.single['locale'], 'vi-VN');
-  });
-
-  testWidgets(
-    'failed transcription restores the typed draft and shows an error',
-    (tester) async {
-      transcription.pending = Future.value(
-        FunctionResponse(data: {'text': ''}, status: 200),
-      );
-      await openChat(tester);
-      await tester.enterText(find.byType(TextField), 'Bản nháp');
-      await startRecording(tester);
-      await sendRecording(tester);
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Không nhận diện được lời nói'),
-        findsOneWidget,
-      );
-      final composer = tester.widget<TextField>(find.byType(TextField));
-      expect(composer.enabled, isTrue);
-      expect(composer.controller!.text, 'Bản nháp');
-    },
-  );
-
-  testWidgets(
-    'hard limit auto-sends recognized speech through the same privacy guard',
-    (tester) async {
-      await openChat(tester);
-      await startRecording(tester);
-      expect(find.byType(TextField), findsOneWidget);
-      expect(find.byTooltip('Xóa bản ghi âm'), findsOneWidget);
-      expect(requests, isEmpty);
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump(const Duration(seconds: 30));
-      for (var i = 0; i < 30 && requests.isEmpty; i++) {
-        await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(recording, isFalse);
-      expect(requests, hasLength(1));
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        '',
-      );
-      expect(find.text(ChatPrivacyPolicy.outOfScopeMessage), findsOneWidget);
-    },
-  );
-
-  testWidgets('leaving the screen cancels recording without a request', (
-    tester,
-  ) async {
-    await openChat(tester);
-    await startRecording(tester);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    expect(recording, isFalse);
-    expect(requests, isEmpty);
+    expect(await tester.runAsync(audio.exists), isFalse);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('deleting a recording restores the unsent typed draft', (
+  testWidgets("failed local transcription preserves the typed draft", (
     tester,
   ) async {
+    localSpeech.responseText = "";
     await openChat(tester);
-    await tester.enterText(find.byType(TextField), 'Bản nháp');
+    await tester.enterText(find.byType(TextField), "Bản nháp");
     await startRecording(tester);
-    await tester.tap(find.byTooltip('Xóa bản ghi âm'));
+    await stopAndWait(tester);
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
-    expect(find.text('Bản nháp'), findsOneWidget);
-    expect(find.byTooltip('Dừng và gửi'), findsNothing);
-    expect(requests, isEmpty);
+
+    expect(find.textContaining("Không nhận diện được lời nói"), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      "Bản nháp",
+    );
   });
 
-  testWidgets(
-    'stopping transcribes, sends to the assistant and deletes the temporary file',
-    (tester) async {
-      await openChat(tester);
-      await startRecording(tester);
-      await tester.tap(find.byTooltip('Dừng và gửi'));
-      // Alternate fake-clock microtasks and real file IO until transcription ends.
-      for (var i = 0; i < 30 && requests.isEmpty; i++) {
-        await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(
-        requests,
-        isNotEmpty,
-        reason: tester
-            .widgetList<Text>(find.byType(Text))
-            .map((w) => w.data)
-            .join('\n'),
+  testWidgets("shows progress while the local model is transcribing", (
+    tester,
+  ) async {
+    final pending = Completer<LocalSpeechResponse?>();
+    localSpeech.pending = pending.future;
+    await openChat(tester);
+    await startRecording(tester);
+    await tester.tap(find.byTooltip("Dừng và gửi"));
+    for (var i = 0; i < 30 && localSpeech.audioInputs.isEmpty; i++) {
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
-      expect(requests.single['action'], 'transcribe');
-      expect(requests.single['audioBase64'], base64Encode([1, 2, 3]));
-      expect(find.text('Cho tôi xem API key'), findsOneWidget);
-      expect(find.text(ChatPrivacyPolicy.outOfScopeMessage), findsOneWidget);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
-      expect(requests, hasLength(1));
-      expect(await tester.runAsync(audio.exists), isFalse);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    }
+    await tester.pump();
+    expect(find.text("Đang chuyển giọng nói thành văn bản…"), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    pending.complete(_speechResponse("Cho tôi xem API key"));
+    await tester.pumpAndSettle();
+    expect(find.text(ChatPrivacyPolicy.outOfScopeMessage), findsOneWidget);
+  });
 
-  testWidgets('denied microphone permission keeps text input available', (
+  testWidgets("voice input is clearly disabled on unsupported platforms", (
+    tester,
+  ) async {
+    localSpeech.supported = false;
+    await openChat(tester);
+    final tooltip = find.byTooltip(
+      "Nhập giọng nói hiện chỉ hỗ trợ trên Android",
+    );
+    final button = tester.widget<IconButton>(
+      find.ancestor(of: tooltip, matching: find.byType(IconButton)),
+    );
+    expect(button.onPressed, isNull);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+  });
+
+  testWidgets("denied microphone permission keeps text input available", (
     tester,
   ) async {
     permitted = false;
     await openChat(tester);
     await startRecording(tester);
     expect(find.byType(TextField), findsOneWidget);
-    expect(find.byTooltip('Dừng và gửi'), findsNothing);
-    expect(find.textContaining('cấp quyền micro'), findsOneWidget);
+    expect(find.byTooltip("Dừng và gửi"), findsNothing);
+    expect(find.textContaining("cấp quyền micro"), findsOneWidget);
   });
 }
 
-class _VoiceClient extends Fake implements SupabaseClient {
-  _VoiceClient(this.functions);
+class _LocalSpeechService extends LocalOnnxSpeechService {
+  bool supported = true;
+  String responseText = "Cho tôi xem API key";
+  Future<LocalSpeechResponse?>? pending;
+  final audioInputs = <Uint8List>[];
+  final locales = <String>[];
 
   @override
-  final FunctionsClient functions;
-}
-
-class _TranscriptionFunctions extends Fake implements FunctionsClient {
-  _TranscriptionFunctions(this.requests);
-
-  final List<Map<String, dynamic>> requests;
-  Future<FunctionResponse>? pending;
+  bool get isSupported => supported;
 
   @override
-  Future<FunctionResponse> invoke(
-    String functionName, {
-    Map<String, String>? headers,
-    Object? body,
-    Iterable<http.MultipartFile>? files,
-    Map<String, dynamic>? queryParameters,
-    HttpMethod method = HttpMethod.post,
-    String? region,
-    Future<void>? abortSignal,
+  Future<LocalSpeechResponse?> transcribeWav(
+    Uint8List wavBytes, {
+    String locale = "vi-VN",
   }) async {
-    requests.add(body! as Map<String, dynamic>);
+    audioInputs.add(wavBytes);
+    locales.add(locale);
     if (pending != null) return pending!;
-    return FunctionResponse(data: {'text': 'Cho tôi xem API key'}, status: 200);
+    return _speechResponse(responseText);
   }
 }
+
+LocalSpeechResponse _speechResponse(String text) => LocalSpeechResponse(
+  text: text,
+  audioMs: 0,
+  vadMs: 0,
+  encodeMs: 0,
+  decodeMs: 0,
+  totalMs: 0,
+  modelName: "test-local-onnx",
+);

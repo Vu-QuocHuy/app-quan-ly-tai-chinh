@@ -21,9 +21,6 @@ class _FakeActions implements AiLabActions {
       calls.add('import:$assetPath');
 
   @override
-  void setFault(String? fault) => calls.add('fault:$fault');
-
-  @override
   void setFlags(Object spec) {
     calls.add('flags:$spec');
     // Like the real actions, drive the shared notifier.
@@ -86,40 +83,6 @@ void main() {
     ]);
   });
 
-  testWidgets('nhóm "Lỗi giả lập" gọi setFault(null|429|500|timeout)', (
-    tester,
-  ) async {
-    final actions = await _pump(tester);
-    expect(find.text('Lỗi giả lập'), findsOneWidget);
-    // Bắt đầu ở "Không": chọn lần lượt các lựa chọn khác rồi "Không" không phát
-    // sinh vì giá trị store (chưa đổi, do actions giả) vẫn là "Không".
-    await tester.tap(find.text('429'));
-    await tester.tap(find.text('500'));
-    await tester.tap(find.text('timeout'));
-    AiLabStore.instance.fault = 'timeout';
-    await tester.pump();
-    await tester.tap(find.text('Không'));
-    expect(actions.calls, [
-      'fault:429',
-      'fault:500',
-      'fault:timeout',
-      'fault:null',
-    ]);
-  });
-
-  testWidgets('radio phản ánh AiLabStore.instance.fault', (tester) async {
-    await _pump(tester);
-    RadioListTile<String> tile(String fault) => tester.widget(
-      find.byKey(ValueKey('ai-lab-fault-$fault')),
-    );
-    RadioGroup<String> group() => tester.widget(find.byType(RadioGroup<String>));
-    expect(group().groupValue, 'none');
-    AiLabStore.instance.fault = '500';
-    await tester.pump();
-    expect(group().groupValue, '500');
-    expect(tile('500').value, '500');
-  });
-
   testWidgets('hóa đơn mẫu gọi importAsset đúng asset', (tester) async {
     final actions = await _pump(tester);
     await tester.tap(find.text('Hóa đơn mẫu 1'));
@@ -147,7 +110,7 @@ void main() {
         .widget<SwitchListTile>(find.byKey(ValueKey('ai-lab-flag-${flag.key}')))
         .value;
 
-    testWidgets('có đủ 6 công tắc theo 2 nhóm, tên và nơi hiệu lực', (
+    testWidgets('có đủ 4 công tắc theo 2 nhóm, tên và nơi hiệu lực', (
       tester,
     ) async {
       await _pump(tester, overrides: newOverrides());
@@ -159,8 +122,6 @@ void main() {
         'Trả lời câu tra cứu trên máy',
         'Gộp lượt gọi chat',
         'Prompt chat rút gọn',
-        'Phân loại cửa hàng trên máy',
-        'Dự phòng 9Router → Gemini',
         'Gửi telemetry lên server',
       ]) {
         expect(find.text(name), findsOneWidget, reason: name);
@@ -172,8 +133,8 @@ void main() {
           reason: flag.key,
         );
       }
-      expect(find.text('server'), findsNWidgets(2));
-      expect(find.text('máy'), findsNWidgets(4));
+      expect(find.text('server'), findsOneWidget);
+      expect(find.text('máy'), findsNWidgets(3));
     });
 
     testWidgets('công tắc phản ánh notifier và gọi setFlags với một khóa', (

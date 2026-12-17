@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/cupertino.dart';
@@ -381,10 +380,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _sending || _transcribing || _cancellingVoice || _startingRecording;
     final canSend =
         !busy && !_recording && _inputController.text.trim().isNotEmpty;
-    final canRecord = !busy;
+    final speechService = ref.read(localOnnxSpeechServiceProvider);
+    final canRecord = !busy && speechService.isSupported;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isListening = _recording || _transcribing;
+    final voiceUnavailableLabel = context.tr.isEn
+        ? 'Voice input is only supported on Android'
+        : 'Nhập giọng nói hiện chỉ hỗ trợ trên Android';
+    final voiceActionLabel = _recording
+        ? (context.tr.isEn ? 'Stop and send' : 'Dừng và gửi')
+        : speechService.isSupported
+        ? (context.tr.isEn
+              ? 'Speak a question or transaction, up to $_maxVoiceRecordingSeconds seconds'
+              : 'Nói câu hỏi hoặc mô tả giao dịch, tối đa $_maxVoiceRecordingSeconds giây')
+        : voiceUnavailableLabel;
 
     return Material(
       color: scheme.surface,
@@ -493,14 +503,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   const SizedBox(width: 8),
                   Semantics(
                     button: true,
-                    label: _recording
-                        ? (context.tr.isEn ? 'Stop and send' : 'Dừng và gửi')
-                        : 'Nói câu hỏi hoặc mô tả giao dịch, tối đa $_maxVoiceRecordingSeconds giây',
+                    label: voiceActionLabel,
                     child: IconButton.filledTonal(
-                      tooltip: _recording
-                          ? (context.tr.isEn ? 'Stop and send' : 'Dừng và gửi')
-                          : 'Nói câu hỏi hoặc giao dịch · tối đa $_maxVoiceRecordingSeconds giây',
-                      onPressed: canRecord ? _toggleVoiceInput : null,
+                      tooltip: voiceActionLabel,
+                      onPressed: _recording || canRecord
+                          ? _toggleVoiceInput
+                          : null,
                       style: IconButton.styleFrom(
                         fixedSize: const Size(44, 44),
                         minimumSize: const Size(44, 44),
@@ -685,9 +693,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return ((decibels + 50) / 45).clamp(0.0, 1.0);
   }
 
-  /// Stops recording (manual stop, silence or the hard limit), transcribes the
-  /// audio through `ai-api` and sends the result to the assistant. The same
-  /// flow runs on every platform, including web.
+  /// Stops recording, transcribes with the on-device ONNX engine, and places
+  /// the result in the composer.
   Future<void> _finishVoiceInput() async {
     if (!_recording) return;
     if (_transcribing) return;
@@ -722,30 +729,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           .read(localOnnxSpeechServiceProvider)
           .transcribeWav(bytes, locale: requestLocale);
       if (!mounted || session != _voiceSession) return;
-      final String transcript;
-      if (localStt != null) {
-        transcript = localStt.text.trim();
-      } else {
-        final client = ref.read(supabaseClientProvider);
-        if (client == null) throw StateError('Chưa kết nối được dịch vụ AI.');
-        final response = await client.functions.invoke(
-          'ai-api',
-          body: {
-            'action': 'transcribe',
-            'locale': requestLocale,
-            'requestId': _uuid.v4(),
-            'audioBase64': base64Encode(bytes),
-          },
+      if (localStt == null) {
+        final service = ref.read(localOnnxSpeechServiceProvider);
+        throw StateError(
+          service.isSupported
+              ? (context.tr.isEn
+                    ? 'The offline speech model is unavailable on this device.'
+                    : 'Mô hình nhận diện giọng nói ngoại tuyến chưa sẵn sàng trên thiết bị này.')
+              : (context.tr.isEn
+                    ? 'Voice input is only supported on Android'
+                    : 'Nhập giọng nói hiện chỉ hỗ trợ trên Android'),
         );
-        if (!mounted || session != _voiceSession) return;
-        final data = response.data;
-        if (data is! Map || data['text'] is! String) {
-          throw const FormatException(
-            'Dịch vụ phiên âm trả dữ liệu không hợp lệ.',
-          );
-        }
-        transcript = (data['text'] as String).trim();
       }
+      final transcript = localStt.text.trim();
       if (transcript.isEmpty) {
         throw StateError('Không nhận diện được lời nói. Hãy thử lại.');
       }
@@ -820,7 +816,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// AI Lab (debug): remember how the last assistant message was served.
   void _recordAiLabTurn() {
     if (!kDebugMode) return;
-    final signals = AiLabStore.instance.takeTurnSignals();
     final event = AiTelemetry.instance.events
         .where((item) => item.event == 'chat_turn')
         .lastOrNull;
@@ -835,7 +830,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (event == null || reply == null) return;
     AiLabStore.instance.recordTurn(
-      aiLabTurnFrom(messageId: reply.id, event: event, signals: signals),
+      aiLabTurnFrom(messageId: reply.id, event: event),
     );
   }
 

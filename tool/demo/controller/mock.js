@@ -34,38 +34,31 @@
       var flags = panes[pane].flags;
       var localOn = flags['ai.chat.local_router'];
       var r = rand();
-      var route, ms, llm, provider;
+      var route, ms, llm;
       if (localOn && r < 0.55) {
-        route = 'local'; ms = 20 + Math.round(rand() * 60); llm = 0; provider = null;
-      } else if (r > 0.93) {
-        route = 'degraded'; ms = 800 + Math.round(rand() * 900); llm = 0; provider = null;
+        route = 'local'; ms = 20 + Math.round(rand() * 60); llm = 0;
       } else if (r > 0.86) {
-        route = 'fallback'; ms = 2600 + Math.round(rand() * 2500); llm = 1; provider = 'gemini';
+        route = 'fallback'; ms = 2600 + Math.round(rand() * 2500); llm = 1;
       } else {
         route = 'cloud';
         var base = flags['ai.chat.prompt_v2'] ? 1300 : 2300;
         ms = base + Math.round(rand() * 1700);
-        llm = flags['ai.chat.merge_calls'] ? 1 : 2; provider = '9router';
+        llm = flags['ai.chat.merge_calls'] ? 1 : 2;
       }
-      return { messageId: pane + '-' + i, route: route, llmCalls: llm, durationMs: ms, provider: provider };
+      return { messageId: pane + '-' + i, route: route, llmCalls: llm, durationMs: ms };
     }
 
     function makeCall(pane) {
       var flags = panes[pane].flags;
       var pick = rand();
-      var action = pick < 0.5 ? 'chat' : pick < 0.7 ? 'assistant_command' : pick < 0.9 ? 'extract' : 'classify';
-      var failover = flags['ai.router.failover'] ? rand() > 0.85 : rand() > 0.97;
-      // Receipts are read on device now; a cloud extract is the rare fallback.
-      var thinking = action === 'extract' ? 0 : null;
-      var inTok = action === 'extract'
-        ? 1500 + Math.round(rand() * 300)
-        : (flags['ai.chat.prompt_v2'] ? 500 : 900) + Math.round(rand() * 200);
+      var action = pick < 0.7 ? 'chat' : 'draft_transaction';
+      var thinking = null;
+      var inTok = (flags['ai.chat.prompt_v2'] ? 500 : 900) + Math.round(rand() * 200);
       return {
         action: action,
-        durationMs: (action === 'extract' ? 4500 : 1400) + Math.round(rand() * 2400),
+        durationMs: 1400 + Math.round(rand() * 2400),
         llmCalls: 1,
-        provider: failover ? 'gemini' : '9router',
-        failover: failover,
+        provider: 'gemini',
         inputTokens: inTok,
         outputTokens: 80 + Math.round(rand() * 160),
         thinkingTokens: thinking
@@ -90,7 +83,6 @@
       p.tokens += (c.inputTokens || 0) + (c.outputTokens || 0) + (c.thinkingTokens || 0);
       p.costUsd += 0.0004 * (t.llmCalls + 1);
       if (p.flags['ai.chat.local_router'] && t.route === 'local') { p.saved += 1; p.savedUsd += 0.0004; }
-      if (c.action === 'extract') p.extractSeen = true;
     }
 
     function snapshot(pane) {
@@ -99,7 +91,7 @@
       var n = on.length;
       var extract = null;
       for (var i = p.calls.length - 1; i >= 0; i--) {
-        if (p.calls[i].action === 'extract') {
+        if (p.calls[i].action === 'chat') {
           var c = p.calls[i];
           extract = { inputTokens: c.inputTokens, thinkingTokens: c.thinkingTokens,
             outputTokens: c.outputTokens, durationMs: c.durationMs, provider: c.provider };

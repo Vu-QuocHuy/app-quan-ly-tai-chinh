@@ -64,13 +64,6 @@ void main() {
     );
   });
 
-  test('setFault ghi vào AiLabStore (null = tắt)', () {
-    actions.setFault('429');
-    expect(AiLabStore.instance.fault, '429');
-    actions.setFault(null);
-    expect(AiLabStore.instance.fault, isNull);
-  });
-
   test('importAsset đọc asset và tạo XFile cùng tên cho đường nhập ảnh', () async {
     await actions.importAsset('assets/ai_lab/receipt_normal.png');
     expect(loadedAssets, ['assets/ai_lab/receipt_normal.png']);
@@ -91,9 +84,9 @@ void main() {
     ]);
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString('invoices.cache', 'giữ nguyên');
-    AiLabStore.instance
-      ..fault = '500'
-      ..recordCall(const AiLabCall(action: 'chat', durationMs: 5, llmCalls: 2));
+    AiLabStore.instance.recordCall(
+      const AiLabCall(action: 'chat', durationMs: 5, llmCalls: 2),
+    );
     AiTelemetry.instance.recordLocal('chat');
     container.read(aiLabPromptRequestProvider.notifier).state = 'chờ gửi';
     container.read(aiLabLastAnswerProvider.notifier).state = const AiLabAnswer(
@@ -103,7 +96,6 @@ void main() {
 
     await actions.resetLocal();
 
-    expect(AiLabStore.instance.fault, isNull);
     expect(AiLabStore.instance.totals.llmCalls, 0);
     expect(AiTelemetry.instance.events, isEmpty);
     expect(await history.loadLocal(), isEmpty);

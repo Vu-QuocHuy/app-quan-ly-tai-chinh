@@ -6,10 +6,8 @@ import 'package:hoadon_insight/core/config/feature_flags.dart';
 import 'package:hoadon_insight/core/monitoring/ai_lab_store.dart';
 import 'package:hoadon_insight/features/ai_lab/presentation/ai_lab_banner.dart';
 
-AiFlagOverrides _overrides(String profile) => AiFlagOverrides(
-  profile: AiFlagProfile.parse(profile),
-  allowChanges: true,
-);
+AiFlagOverrides _overrides(String profile) =>
+    AiFlagOverrides(profile: AiFlagProfile.parse(profile), allowChanges: true);
 
 Widget _host(AiFlagOverrides overrides, {String clientFlagSet = 'none'}) =>
     MaterialApp(
@@ -30,26 +28,26 @@ void main() {
   setUp(() => AiLabStore.instance.reset());
   tearDown(() => AiLabStore.instance.reset());
 
-  testWidgets('0/10 cờ -> chữ "B0 – GỐC" nền đỏ', (tester) async {
+  testWidgets('0/4 cờ -> chữ "B0 – GỐC" nền đỏ', (tester) async {
     await tester.pumpWidget(_host(_overrides('b0')));
     expect(find.text('B0 – GỐC'), findsOneWidget);
     expect(_bg(tester), AiLabBannerColors.red);
   });
 
-  testWidgets('10/10 cờ -> "B1 – TỐI ƯU" nền xanh', (tester) async {
+  testWidgets('4/4 cờ -> "B1 – TỐI ƯU" nền xanh', (tester) async {
     await tester.pumpWidget(_host(_overrides('b1')));
     expect(find.text('B1 – TỐI ƯU'), findsOneWidget);
     expect(_bg(tester), AiLabBannerColors.green);
   });
 
-  testWidgets('giữa chừng -> "TÙY CHỈNH" nền vàng nhạt kèm "n/10 bật"', (
+  testWidgets('giữa chừng -> "TÙY CHỈNH" nền vàng nhạt kèm "n/4 bật"', (
     tester,
   ) async {
     await tester.pumpWidget(
       _host(_overrides('only:ai.chat.local_router,ai.chat.merge_calls')),
     );
     expect(find.text('TÙY CHỈNH'), findsOneWidget);
-    expect(find.text('2/6 bật'), findsOneWidget);
+    expect(find.text('2/4 bật'), findsOneWidget);
     expect(_bg(tester), AiLabBannerColors.custom);
   });
 
@@ -67,12 +65,12 @@ void main() {
     overrides.setFlag(AiOptimizationFlag.chatMergeCalls, true);
     await tester.pump();
     expect(find.text('TÙY CHỈNH'), findsOneWidget);
-    expect(find.text('1/6 bật'), findsOneWidget);
+    expect(find.text('1/4 bật'), findsOneWidget);
 
     overrides.setAll(true);
     await tester.pump();
     expect(find.text('B1 – TỐI ƯU'), findsOneWidget);
-    expect(find.text('1/6 bật'), findsNothing);
+    expect(find.text('1/4 bật'), findsNothing);
 
     overrides.setAll(false);
     await tester.pump();
@@ -111,16 +109,17 @@ void main() {
     );
   });
 
-  testWidgets('chưa ghi đè: so sánh với clientFlagSet (cờ hiệu lực của server)', (
-    tester,
-  ) async {
-    _server('b,a');
-    await tester.pumpWidget(
-      _host(_overrides('server'), clientFlagSet: 'a, b'),
-    );
-    expect(find.text('LỆCH CỜ'), findsNothing);
-    expect(find.text('SERVER'), findsOneWidget);
-  });
+  testWidgets(
+    'chưa ghi đè: so sánh với clientFlagSet (cờ hiệu lực của server)',
+    (tester) async {
+      _server('b,a');
+      await tester.pumpWidget(
+        _host(_overrides('server'), clientFlagSet: 'a, b'),
+      );
+      expect(find.text('LỆCH CỜ'), findsNothing);
+      expect(find.text('SERVER'), findsOneWidget);
+    },
+  );
 
   testWidgets('chưa có flagSet của server -> không cảnh báo', (tester) async {
     await tester.pumpWidget(_host(_overrides('b1')));

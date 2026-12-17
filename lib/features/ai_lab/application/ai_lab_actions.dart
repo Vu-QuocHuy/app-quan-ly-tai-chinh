@@ -17,9 +17,6 @@ abstract interface class AiLabActions {
   /// receipt import path.
   Future<void> importAsset(String assetPath);
 
-  /// `x-finmi-fault` to inject: `429`, `500`, `timeout` or `null`.
-  void setFault(String? fault);
-
   /// Sets the AI optimisation flags of this app instance at runtime. [spec] is
   /// `'b0'` (all off), `'b1'` (all on) or a `Map<String, bool>` keyed by flag
   /// key (unknown keys ignored, absent keys unchanged).
@@ -60,9 +57,6 @@ class DefaultAiLabActions implements AiLabActions {
       mimeType: 'image/png',
     );
   }
-
-  @override
-  void setFault(String? fault) => AiLabStore.instance.fault = fault;
 
   @override
   void setFlags(Object spec) {

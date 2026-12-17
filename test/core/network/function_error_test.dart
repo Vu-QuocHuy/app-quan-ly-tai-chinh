@@ -7,10 +7,10 @@ void main() {
   test('reads the code from a FunctionException body', () {
     final error = FunctionException(
       status: 503,
-      details: {'code': 'AI_DEGRADED', 'message': 'busy'},
+      details: {'code': 'MODEL_ERROR', 'message': 'busy'},
     );
 
-    expect(functionErrorCode(error), 'AI_DEGRADED');
+    expect(functionErrorCode(error), 'MODEL_ERROR');
   });
 
   test('finds the code through the cause of a NetworkException', () {

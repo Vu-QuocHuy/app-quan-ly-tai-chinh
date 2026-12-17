@@ -11,7 +11,7 @@
   --on-bg: #17692f; --on-fg: #ffffff; --off-bg: #e3e6ed; --off-fg: #2b3240;
   --warn-bg: #fff1c2; --warn-fg: #4a3200; --warn-line: #b7791f;
   --route-local: #00876a; --route-cloud: #0072b2; --route-fallback: #c27c00;
-  --route-degraded: #b8478a; --route-other: #6c7586;
+  --route-other: #6c7586;
   --tok-input: #0072b2; --tok-think: #c24e00; --tok-output: #00876a;
   --grid: #d5dae3; --mock-bg: #5b21b6; --mock-fg: #ffffff;
   --shadow: 0 1px 2px rgba(20, 30, 50, .12);
@@ -28,7 +28,7 @@
     --on-bg: #7fd99a; --on-fg: #05200f; --off-bg: #343c4a; --off-fg: #dfe4ee;
     --warn-bg: #4a3a0c; --warn-fg: #ffe9a8; --warn-line: #e0b341;
     --route-local: #2ccaa0; --route-cloud: #56b4e9; --route-fallback: #f0b73a;
-    --route-degraded: #e58fc0; --route-other: #98a2b4;
+    --route-other: #98a2b4;
     --tok-input: #56b4e9; --tok-think: #f2994a; --tok-output: #2ccaa0;
     --grid: #333c49; --mock-bg: #c4b5fd; --mock-fg: #1e0a4f;
     --shadow: 0 1px 2px rgba(0, 0, 0, .5);
@@ -109,7 +109,6 @@ button.small { min-height: 30px; padding: 3px 9px; font-size: 13px; }
 .route-badge.local { border-color: var(--route-local); } .route-badge.local i { background: var(--route-local); }
 .route-badge.cloud { border-color: var(--route-cloud); } .route-badge.cloud i { background: var(--route-cloud); }
 .route-badge.fallback { border-color: var(--route-fallback); } .route-badge.fallback i { background: var(--route-fallback); }
-.route-badge.degraded { border-color: var(--route-degraded); } .route-badge.degraded i { background: var(--route-degraded); }
 @media (prefers-color-scheme: dark) { .route-badge i { color: #0b0d12; } }
 
 table { border-collapse: collapse; width: 100%; }

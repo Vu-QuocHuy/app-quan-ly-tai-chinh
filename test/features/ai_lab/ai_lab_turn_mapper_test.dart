@@ -17,13 +17,10 @@ AiTelemetryEvent _turn({
 );
 
 void main() {
-  const none = AiLabTurnSignals();
-
   test('a turn answered with no cloud call is a local turn', () {
     final turn = aiLabTurnFrom(
       messageId: 'm1',
       event: _turn(route: 'local', llmCalls: 0, durationMs: 40),
-      signals: none,
     );
 
     expect(turn.messageId, 'm1');
@@ -33,52 +30,24 @@ void main() {
   });
 
   test('a normal cloud turn keeps its call count and duration', () {
-    final turn = aiLabTurnFrom(messageId: 'm2', event: _turn(), signals: none);
+    final turn = aiLabTurnFrom(messageId: 'm2', event: _turn());
 
     expect(turn.route, AiLabRoute.cloud);
     expect(turn.llmCalls, 1);
     expect(turn.durationMs, 2100);
-    expect(turn.provider, isNull);
-  });
-
-  test('server failover is shown as a fallback with the provider', () {
-    final turn = aiLabTurnFrom(
-      messageId: 'm3',
-      event: _turn(),
-      signals: const AiLabTurnSignals(failoverProvider: 'gemini'),
-    );
-
-    expect(turn.route, AiLabRoute.fallback);
-    expect(turn.provider, 'gemini');
   });
 
   test('the client falling back to the offline assistant is a fallback', () {
     final turn = aiLabTurnFrom(
       messageId: 'm4',
       event: _turn(route: 'fallback'),
-      signals: none,
     );
 
     expect(turn.route, AiLabRoute.fallback);
-    expect(turn.provider, isNull);
-  });
-
-  test('AI_DEGRADED wins over every other signal', () {
-    final turn = aiLabTurnFrom(
-      messageId: 'm5',
-      event: _turn(route: 'fallback'),
-      signals: const AiLabTurnSignals(degraded: true, failoverProvider: 'gemini'),
-    );
-
-    expect(turn.route, AiLabRoute.degraded);
   });
 
   test('a missing duration is reported as 0', () {
-    final turn = aiLabTurnFrom(
-      messageId: 'm6',
-      event: _turn(durationMs: null),
-      signals: none,
-    );
+    final turn = aiLabTurnFrom(messageId: 'm6', event: _turn(durationMs: null));
 
     expect(turn.durationMs, 0);
   });

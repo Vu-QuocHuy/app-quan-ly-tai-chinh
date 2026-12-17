@@ -22,7 +22,6 @@ class AiLabChatOutcome {
     this.thinkingTokens,
     this.cachedTokens,
     this.truncatedCalls = 0,
-    this.failover = false,
     this.provider,
   });
 
@@ -49,10 +48,7 @@ class AiLabChatOutcome {
   /// Provider calls that stopped at the output token limit.
   final int truncatedCalls;
 
-  /// 9Router failed and another provider answered.
-  final bool failover;
-
-  /// Provider of the last LLM call of the turn (`9router`, `gemini`, ...).
+  /// Provider of the last LLM call of the turn.
   final String? provider;
 }
 
@@ -126,7 +122,6 @@ class ProviderChatDriver implements AiLabChatDriver {
         thinkingTokens: usage.sum((call) => call.thinkingTokens),
         cachedTokens: usage.sum((call) => call.cachedTokens),
         truncatedCalls: usage.truncatedCalls,
-        failover: usage.failover,
         provider: usage.provider,
       );
     } on TimeoutException {
@@ -166,8 +161,6 @@ class _AiLabTurnUsage {
 
   int get truncatedCalls =>
       calls.fold<int>(0, (total, call) => total + call.truncatedCalls);
-
-  bool get failover => calls.any((call) => call.failover);
 
   String? get provider {
     for (final call in calls.reversed) {

@@ -179,14 +179,13 @@ void main() {
             'inputTokens': 700,
             'outputTokens': 40,
             'cachedTokens': 512,
-            'provider': '9router',
+            'provider': 'gemini',
           },
           {
             'inputTokens': 900,
             'outputTokens': 160,
             'thinkingTokens': 20,
             'truncatedCalls': 1,
-            'failover': true,
             'provider': 'gemini',
           },
         ],
@@ -199,7 +198,6 @@ void main() {
       expect(outcome.thinkingTokens, 20);
       expect(outcome.cachedTokens, 512);
       expect(outcome.truncatedCalls, 1);
-      expect(outcome.failover, isTrue);
       expect(outcome.provider, 'gemini');
     },
   );

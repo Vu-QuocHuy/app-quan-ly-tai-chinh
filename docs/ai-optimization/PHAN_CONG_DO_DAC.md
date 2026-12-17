@@ -56,7 +56,6 @@ Mỗi việc có tiêu chí "xong khi". Ngày tính từ lúc nhận APK.
 
 - [ ] **Deploy `ai-api`** từ nhánh `feat/tv4-device-measure` lên dev, bật hai biến môi trường ở mục 1.
   Xong khi: chạy vài câu chat trong AI Lab, CSV có cột token.
-- [ ] **Chạy thử failover thật**: trong AI Lab chọn "Lỗi giả lập" 429, 500, timeout, mỗi loại 10 câu. Gửi số lần chuyển sang Gemini, số câu lỗi hẳn, độ trễ p50.
 - [ ] **Tương thích Android 16 và 17** trên máy ảo, gồm ảnh hệ thống trang bộ nhớ 16 KB: cài APK, chạy "OCR nhanh" và "Giọng nói". Gửi file zip và ghi chú lỗi nếu có (manifest đã ghi kích thước trang).
 - [ ] Thống nhất với nhóm về commit revert TV1 trên `main` (`0b29cc3`) trước khi gộp vào `main`.
 

@@ -11,7 +11,6 @@ App chỉ nhận lệnh từ `http://localhost:8090` và `http://127.0.0.1:8090`
 | `cmd` | `value` | Tác dụng |
 |---|---|---|
 | `ask` | chuỗi 1..500 ký tự | gửi câu hỏi vào màn Chat |
-| `fault` | `null`, `"429"`, `"500"` hoặc `"timeout"` | tiêm lỗi 9Router (`x-finmi-fault`) |
 | `importAsset` | `"assets/ai_lab/receipt_normal.png"` hoặc `receipt_repeat.png` (phải bắt đầu `assets/ai_lab/`, không có `..` hay `\`) | nhập hóa đơn mẫu |
 | `reset` | (bỏ qua) | xóa số liệu AI Lab, telemetry, lịch sử chat cục bộ |
 | **`flags`** (mới) | `"b0"`, `"b1"` hoặc object `{ "<khóa cờ>": true/false, ... }` | đặt cờ tối ưu của app **đang chạy** (xem mục 3) |
@@ -41,12 +40,12 @@ Chỉ gửi khi app chạy trong iframe (`window.parent !== window`). Gửi mộ
     "durationMs": 7022, "provider": "gemini"
   },
   "turns": [
-    { "messageId": "…", "route": "local | cloud | fallback | degraded",
-      "llmCalls": 0, "durationMs": 40, "provider": null }
+    { "messageId": "…", "route": "local | cloud | fallback",
+      "llmCalls": 0, "durationMs": 40 }
   ],
   "calls": [
     { "action": "chat", "durationMs": 2100, "llmCalls": 1,
-      "provider": "9router", "failover": false,
+      "provider": "gemini",
       "inputTokens": 900, "outputTokens": 120, "thinkingTokens": null }
   ]
 }
@@ -54,26 +53,24 @@ Chỉ gửi khi app chạy trong iframe (`window.parent !== window`). Gửi mộ
 
 - `lastExtract` là `null` khi chưa có lần đọc hóa đơn nào có token; mọi trường số có thể `null` (server không bật `AI_EXPOSE_USAGE_META`).
 - `turns`: tối đa 20 lượt gần nhất (cũ → mới). `calls`: tối đa 30 lời gọi `ai-api` gần nhất (cũ → mới).
-- `flags` luôn đủ 6 khóa của `AiOptimizationFlag`.
-- `profile`: `b0` khi 0/6 cờ bật, `b1` khi 6/6, `custom` ở giữa, `server` khi chưa có ghi đè nào và `AI_FLAG_PROFILE=server`.
+- `flags` luôn đủ 4 khóa của `AiOptimizationFlag`.
+- `profile`: `b0` khi 0/4 cờ bật, `b1` khi 4/4, `custom` ở giữa, `server` khi chưa có ghi đè nào và `AI_FLAG_PROFILE=server`.
 - `serverFlagSet` khác `flagSet` (khi đã biết) nghĩa là **lệch cờ** (ví dụ server dev chưa bật `AI_ALLOW_DEBUG_HEADERS`).
 
 ## 3. Ghi đè cờ lúc chạy
 
 - Trong bản debug có AI Lab, app giữ một **tập cờ ghi đè** (khởi tạo từ `AI_FLAG_PROFILE`; `server` nghĩa là chưa ghi đè). Lệnh `flags` thay đổi tập này; khóa vắng mặt giữ nguyên giá trị hiện tại; `"b0"`/`"b1"` đặt tất cả.
-- Cờ phía client (`local_router`, `merge_calls`, `classify.local`, `telemetry.upload`) có hiệu lực ngay ở thao tác kế tiếp.
-- Cờ phía server (`prompt_v2`, `failover`) có hiệu lực qua header `x-finmi-flags` gắn vào **mọi** lời gọi `ai-api` (header luôn liệt kê đủ 6 cờ). Cần `AI_ALLOW_DEBUG_HEADERS=true` ở server dev; nếu không, banner báo `LỆCH CỜ`.
+- Cờ phía client (`local_router`, `merge_calls`, `telemetry.upload`) có hiệu lực ngay ở thao tác kế tiếp.
+- Cờ phía server (`prompt_v2`) có hiệu lực qua header `x-finmi-flags` gắn vào **mọi** lời gọi `ai-api` (header luôn liệt kê đủ 4 cờ). Cần `AI_ALLOW_DEBUG_HEADERS=true` ở server dev; nếu không, banner báo `LỆCH CỜ`.
 - Đổi cờ **không** xóa số liệu đã đo (muốn đo lại thì bấm Reset).
 
-## 4. Tên hiển thị của 6 cờ (dùng thống nhất ở app và các trang web)
+## 4. Tên hiển thị của 4 cờ (dùng thống nhất ở app và các trang web)
 
 | Khóa | Nhóm | Tên hiển thị | Ở đâu |
 |---|---|---|---|
 | `ai.chat.local_router` | Chat | Trả lời câu tra cứu trên máy | máy |
 | `ai.chat.merge_calls` | Chat | Gộp lượt gọi chat | máy |
 | `ai.chat.prompt_v2` | Chat | Prompt chat rút gọn | server |
-| `ai.classify.local` | Chat | Phân loại cửa hàng trên máy | máy |
-| `ai.router.failover` | Nền tảng | Dự phòng 9Router → Gemini | server |
 | `ai.telemetry.upload` | Nền tảng | Gửi telemetry lên server | máy |
 
 Nút nhanh: **Tắt hết (B0 – GỐC)** = `"b0"`, **Bật hết (B1 – TỐI ƯU)** = `"b1"`.

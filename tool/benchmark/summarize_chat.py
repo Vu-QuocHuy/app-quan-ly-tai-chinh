@@ -8,7 +8,7 @@ question_id,group,flag_profile,run,route,llm_calls,cloud_calls,duration_ms,
 contains_expected,misrouted_write
 Cột tùy chọn (bản đo trên máy thêm vào; CSV cũ không có vẫn đọc được):
 input_tokens,output_tokens,thinking_tokens,cached_tokens,truncated_calls,
-failover,provider. Token chỉ có khi server bật AI_EXPOSE_USAGE_META=true.
+provider. Token chỉ có khi server bật AI_EXPOSE_USAGE_META=true.
 """
 
 import csv
@@ -22,7 +22,7 @@ COLUMNS = (
 )
 OPTIONAL_COLUMNS = (
     "input_tokens", "output_tokens", "thinking_tokens", "cached_tokens",
-    "truncated_calls", "failover", "provider",
+    "truncated_calls", "provider",
 )
 _INT_COLUMNS = ("llm_calls", "cloud_calls", "duration_ms")
 _OPTIONAL_INT_COLUMNS = (
@@ -117,7 +117,6 @@ def _token_summary(items: list[dict]) -> dict:
         "avg_output_tokens_cloud": _mean([(r.get("output_tokens") or 0) for r in reported]),
         "cached_share": cached_sum / input_sum if input_sum else None,
         "truncated_turns": sum((r.get("truncated_calls") or 0) > 0 for r in items),
-        "failover_turns": sum(r.get("failover") == "true" for r in items),
     }
 
 
@@ -146,15 +145,15 @@ def to_markdown(summary: dict[str, dict]) -> str:
         "",
         "| Cấu hình | Lượt có token / lượt gọi mạng | Token TB mỗi câu (cục bộ = 0) "
         "| Token vào TB (lượt gọi mạng) | Token ra TB | Tỉ lệ token vào lấy từ cache "
-        "| Lượt bị cắt | Lượt chuyển dự phòng |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Lượt bị cắt |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for profile, s in summary.items():
         lines.append(
             f"| {profile} | {s['token_reported_turns']}/{s['cloud_turns']} "
             f"| {_fmt(s['avg_tokens_per_question'], 0)} | {_fmt(s['avg_input_tokens_cloud'], 0)} "
             f"| {_fmt(s['avg_output_tokens_cloud'], 0)} | {_fmt(s['cached_share'], percent=True)} "
-            f"| {s['truncated_turns']} | {s['failover_turns']} |"
+            f"| {s['truncated_turns']} |"
         )
     return "\n".join(lines)
 

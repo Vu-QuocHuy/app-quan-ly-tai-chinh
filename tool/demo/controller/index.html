@@ -121,14 +121,6 @@
           <button type="button" class="ask" data-question="Hôm nay ăn trưa hết 35k">Hôm nay ăn trưa hết 35k</button>
         </div>
       </div>
-      <div class="ctl" role="group" aria-label="Lỗi giả lập"><span class="lg" aria-hidden="true">Lỗi giả lập</span>
-        <div class="row">
-          <label class="opt"><input type="radio" name="fault" value="" checked> Không</label>
-          <label class="opt"><input type="radio" name="fault" value="429"> 429</label>
-          <label class="opt"><input type="radio" name="fault" value="500"> 500</label>
-          <label class="opt"><input type="radio" name="fault" value="timeout"> timeout</label>
-        </div>
-      </div>
       <div class="ctl" role="group" aria-label="Hóa đơn"><span class="lg" aria-hidden="true">Hóa đơn</span>
         <div class="row">
           <button type="button" class="asset" data-asset="assets/ai_lab/receipt_normal.png">Hóa đơn mẫu 1</button>
@@ -205,7 +197,7 @@
   function setStatus(text) { statusEl.textContent = text; }
 
   // ---------------------------------------------------------------- commands
-  // Protocol: {ailab: 1, cmd: 'ask'|'fault'|'importAsset'|'reset'|'flags'|'hello', value}
+  // Protocol: {ailab: 1, cmd: 'ask'|'importAsset'|'reset'|'flags'|'hello', value}
   function sendPane(pane, cmd, value) {
     var v = value === undefined ? null : value;
     if (mock) { mockCommand(pane, cmd, v); return; }
@@ -417,9 +409,6 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll('button.asset'), function (b) {
       b.addEventListener('click', function () { send('importAsset', b.dataset.asset); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('input[name="fault"]'), function (r) {
-      r.addEventListener('change', function () { send('fault', r.value === '' ? null : r.value); });
     });
     document.getElementById('reset').addEventListener('click', function () {
       send('reset');

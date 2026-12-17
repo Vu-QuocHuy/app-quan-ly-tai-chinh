@@ -21,7 +21,6 @@ final class AiLabCall {
     this.cachedTokens,
     this.truncatedCalls = 0,
     this.provider,
-    this.failover = false,
     this.model,
     this.serverFlagSet,
   });
@@ -53,7 +52,6 @@ final class AiLabCall {
       cachedTokens: asInt('cachedTokens'),
       truncatedCalls: asInt('truncatedCalls') ?? 0,
       provider: asString('provider'),
-      failover: map['failover'] == true,
       model: asString('model'),
       serverFlagSet: asString('flagSet'),
     );
@@ -72,7 +70,6 @@ final class AiLabCall {
   /// Provider calls that stopped at the output token limit.
   final int truncatedCalls;
   final String? provider;
-  final bool failover;
   final String? model;
 
   /// `flag_set` label evaluated by the server for this request.
@@ -86,7 +83,7 @@ final class AiLabCall {
   }
 }
 
-enum AiLabRoute { local, cloud, fallback, degraded }
+enum AiLabRoute { local, cloud, fallback }
 
 /// Outcome of one chat turn, shown as a badge under the assistant bubble.
 @immutable
@@ -96,14 +93,12 @@ final class AiLabTurn {
     required this.route,
     required this.llmCalls,
     required this.durationMs,
-    this.provider,
   });
 
   final String messageId;
   final AiLabRoute route;
   final int llmCalls;
   final int durationMs;
-  final String? provider;
 }
 
 @immutable
@@ -143,18 +138,6 @@ final class AiLabTotals {
   );
 }
 
-/// What the server did while a chat turn was running.
-@immutable
-final class AiLabTurnSignals {
-  const AiLabTurnSignals({this.degraded = false, this.failoverProvider});
-
-  /// The server answered `AI_DEGRADED` (9Router and Gemini both failed).
-  final bool degraded;
-
-  /// Provider that took over after 9Router failed (for example `gemini`).
-  final String? failoverProvider;
-}
-
 /// State behind the AI Lab overlay. Only fed in debug builds.
 class AiLabStore extends ChangeNotifier {
   AiLabStore({this.capacity = 200});
@@ -163,7 +146,6 @@ class AiLabStore extends ChangeNotifier {
 
   /// B0 makes 3 `ai-api` calls for a lookup question (spec §5.2, scene 1).
   static const baselineChatLlmCalls = 3;
-  static const faults = {'429', '500', 'timeout'};
 
   /// Sizes of the `turns` / `calls` lists of the realtime metrics event.
   static const recentTurnsLimit = 20;
@@ -175,10 +157,7 @@ class AiLabStore extends ChangeNotifier {
   final Map<String, AiLabTurn> _turns = {};
   final List<AiLabCall> _calls = [];
   AiLabTotals _totals = const AiLabTotals();
-  String? _fault;
   String? _lastServerFlagSet;
-  bool _degraded = false;
-  String? _failoverProvider;
 
   AiLabTotals get totals => _totals;
 
@@ -213,38 +192,12 @@ class AiLabStore extends ChangeNotifier {
   /// Latest `flag_set` label reported by the server, or `null` if unknown.
   String? get lastServerFlagSet => _lastServerFlagSet;
 
-  /// `x-finmi-fault` value sent with every `ai-api` call, or `null`.
-  String? get fault => _fault;
-  set fault(String? value) {
-    if (value != null && !faults.contains(value)) {
-      throw ArgumentError.value(value, 'fault', 'phải là một trong $faults');
-    }
-    if (value == _fault) return;
-    _fault = value;
-    notifyListeners();
-  }
-
-  /// The server returned `AI_DEGRADED` during the current chat turn.
-  void markDegraded() => _degraded = true;
-
-  /// Signals collected since the previous call; reading clears them.
-  AiLabTurnSignals takeTurnSignals() {
-    final signals = AiLabTurnSignals(
-      degraded: _degraded,
-      failoverProvider: _failoverProvider,
-    );
-    _degraded = false;
-    _failoverProvider = null;
-    return signals;
-  }
-
   void recordCall(AiLabCall call) {
     _callStream.add(call);
     _calls.add(call);
     if (_calls.length > recentCallsLimit) {
       _calls.removeRange(0, _calls.length - recentCallsLimit);
     }
-    if (call.failover) _failoverProvider = call.provider ?? 'gemini';
     final serverFlagSet = call.serverFlagSet;
     if (serverFlagSet != null) _lastServerFlagSet = serverFlagSet;
     final cost = costModel?.costUsd(call);
@@ -278,9 +231,6 @@ class AiLabStore extends ChangeNotifier {
     _calls.clear();
     _totals = const AiLabTotals();
     _lastServerFlagSet = null;
-    _fault = null;
-    _degraded = false;
-    _failoverProvider = null;
     notifyListeners();
   }
 }

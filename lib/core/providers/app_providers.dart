@@ -344,18 +344,13 @@ final localOnnxOcrServiceProvider = Provider<LocalOnnxOcrService>((ref) {
 });
 
 final importCoordinatorProvider = Provider<ImportCoordinator>((ref) {
-  final flags = ref.watch(featureFlagsProvider).value ?? FeatureFlags.defaults;
   final metrics = ref.watch(chatMetricsRecorderProvider);
   return ImportCoordinator(
     repository: ref.watch(invoiceRepositoryProvider),
     xmlExtractor: XmlInvoiceExtractor(),
     pdfTextService: const PdfTextService(),
-    aiExtractor: ref.watch(aiExtractionClientProvider),
     heuristicExtractor: HeuristicTextExtractor(),
     localOcrService: ref.watch(localOnnxOcrServiceProvider),
-    classifyMerchantLocally: flags.isAiEnabled(
-      AiOptimizationFlag.classifyLocal,
-    ),
     onLocalMerchantClassification: metrics.recordLocalClassification,
   );
 });

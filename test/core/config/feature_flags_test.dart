@@ -13,7 +13,6 @@ void main() {
 
     expect(flags.onlineAi, isTrue);
     expect(flags.cloudSync, isTrue);
-    expect(flags.externalRates, isTrue);
   });
 
   test('reads cached flags and applies enabled rollout', () async {
@@ -37,7 +36,6 @@ void main() {
 
     expect(flags.onlineAi, isFalse);
     expect(flags.cloudSync, isTrue);
-    expect(flags.externalRates, isTrue);
   });
 
   test('AI optimisation flags default OFF so the default build is B0', () {
@@ -87,7 +85,7 @@ void main() {
         'environment': 'dev',
         'rows': [
           {
-            'key': 'ai.router.failover',
+            'key': 'ai.chat.merge_calls',
             'enabled': true,
             'rollout_percentage': 100,
           },
@@ -102,7 +100,7 @@ void main() {
             'enabled': true,
             'rollout_percentage': 0,
           },
-          {'key': 'ai.extract.validator', 'enabled': false},
+          {'key': 'ai.legacy.removed', 'enabled': false},
           {'key': 'ai.unknown', 'enabled': true},
         ],
       }),
@@ -114,11 +112,10 @@ void main() {
       now: () => now,
     ).load(userId: 'user-1');
 
-    expect(flags.isAiEnabled(AiOptimizationFlag.routerFailover), isTrue);
+    expect(flags.isAiEnabled(AiOptimizationFlag.chatMergeCalls), isTrue);
     expect(flags.isAiEnabled(AiOptimizationFlag.chatLocalRouter), isTrue);
     expect(flags.isAiEnabled(AiOptimizationFlag.chatPromptV2), isFalse);
-    expect(flags.isAiEnabled(AiOptimizationFlag.classifyLocal), isFalse);
-    expect(flags.aiFlagSet, 'ai.chat.local_router,ai.router.failover');
+    expect(flags.aiFlagSet, 'ai.chat.local_router,ai.chat.merge_calls');
     expect(flags.onlineAi, isTrue, reason: 'legacy flags keep defaults');
   });
 }

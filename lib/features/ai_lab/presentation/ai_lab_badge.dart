@@ -20,12 +20,7 @@ String aiLabBadgeText(AiLabTurn turn) {
       return '☁ ĐÁM MÂY · ${turn.llmCalls} lượt · '
           '${aiLabDurationText(turn.durationMs)}';
     case AiLabRoute.fallback:
-      final provider = turn.provider;
-      if (provider == null || provider.isEmpty) return '↪ DỰ PHÒNG';
-      final name = provider[0].toUpperCase() + provider.substring(1);
-      return '↪ DỰ PHÒNG: $name';
-    case AiLabRoute.degraded:
-      return '⚠ CỤC BỘ (AI_DEGRADED)';
+      return '↪ NGOẠI TUYẾN';
   }
 }
 

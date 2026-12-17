@@ -4,10 +4,9 @@ Quản lý Tài chính xử lý dữ liệu thu chi theo nguyên tắc offline-f
 khoản bắt buộc. Lần đăng nhập đầu cần mạng; sau đó session đã lưu mở đúng cơ sở
 dữ liệu local theo user khi offline, còn thao tác cloud được giữ để thử lại.
 Không có Supabase config hoặc chưa có phiên đăng nhập thì mọi route dữ liệu đều
-bị chặn. XML, PDF và
-ảnh được xử lý trên thiết bị theo mặc định. Khi người dùng bật luồng AI online,
-OCR text hoặc ảnh được chọn sẽ gửi qua HTTPS tới private Supabase Storage/Edge
-Function để trích xuất; dữ liệu này không được ghi vào log và có thời hạn dọn.
+bị chặn. XML, PDF, ảnh hóa đơn và giọng nói được xử lý trên thiết bị. Chỉ câu
+hỏi chatbot và yêu cầu tạo bản nháp giao dịch được gửi qua HTTPS tới Supabase
+Edge Function để gọi Gemini; app chỉ gửi facts đã whitelist cùng nội dung cần thiết.
 
 ## Controls đã triển khai
 
@@ -16,8 +15,8 @@ Function để trích xuất; dữ liệu này không được ghi vào log và 
 - Không nhúng Gemini API key trong app. Key chỉ tồn tại trong Supabase Secrets.
 - Edge Function yêu cầu Supabase JWT, giới hạn request theo cửa sổ thời gian và không ghi token vào log.
 - Quota AI được ghi atomically theo user trong PostgreSQL; nếu RPC quota không khả dụng, request bị từ chối thay vì fallback có thể bị bypass.
-- AI action dùng cost units có trọng số theo tác vụ với giới hạn ngày/tháng; async submit/retry kiểm tra cùng budget ngay trong RPC và không lưu nội dung request.
-- Backend không log OCR text, merchant, mã số thuế, số hóa đơn hoặc token. Log chỉ chứa request ID và loại lỗi.
+- AI action dùng cost units có trọng số theo tác vụ với giới hạn ngày/tháng; backend không lưu nội dung request.
+- Backend không log câu hỏi chatbot, merchant, mã số thuế, số hóa đơn hoặc token. Log chỉ chứa request ID và loại lỗi.
 - Import giới hạn 15 MB; PDF giới hạn 100 trang; backend giới hạn 50.000 ký tự.
 - XML có DTD/entity bị từ chối để giảm bề mặt entity expansion; parser không tải URL từ payload.
 - PDF sai magic header, file rỗng, PDF hỏng/khóa và PDF scan không có text đều có lỗi phục hồi rõ ràng.
@@ -43,14 +42,17 @@ Function để trích xuất; dữ liệu này không được ghi vào log và 
 - Khi cloud đã bật, report lỗi fatal được ghi vào bảng monitoring private qua RPC server-side, giới hạn 20 report/user/phút và cleanup sau tối đa 30 ngày; user không có quyền đọc report của chính mình qua API.
 - Android release không dùng debug keystore: Gradle chỉ nhận keystore từ biến môi trường hoặc `android/key.properties` bị ignore, còn workflow production fail nếu thiếu hoặc sai keystore.
 
-## Nhà cung cấp AI 9Router (N1)
+## Gemini và dữ liệu gửi đi
 
-- Trước đây `NINER_ROUTER_BASE_URL` bị khóa cứng vào `http://103.199.18.103:20128/v1`. Đi qua HTTP thuần nên Bearer API key của 9Router, câu hỏi chat và `FACTS` tài chính của người dùng đều truyền dạng plaintext, ai đứng trên đường truyền giữa Supabase Edge và máy chủ đó cũng đọc hoặc sửa được.
-- Từ 2026-11-12, 9Router chạy sau TLS tại `https://finmi.ddns.net/v1`. Edge Function (`ai-api`, `health`) chỉ chấp nhận URL `https:` có host nằm trong `NINER_ROUTER_ALLOWED_HOSTS` (mặc định `finmi.ddns.net`), path `/v1`, không có user/password/query/hash. Không có cờ nào cho phép quay về HTTP.
-- URL, API key và host allowlist chỉ nằm trong Supabase Secrets. Log `niner_router_request` không còn ghi `baseUrl`, chỉ ghi model, kích thước payload và mã lỗi.
-- Rủi ro còn lại: `ddns.net` là tên miền DDNS miễn phí. Nếu bản ghi DNS bị chiếm, TLS vẫn chặn được MITM vì chứng chỉ phải khớp host, nhưng dịch vụ có thể bị gián đoạn. Lộ trình: chuyển sang tên miền riêng, bật HSTS, xoay vòng `NINER_ROUTER_API_KEY` sau khi đổi endpoint và chặn truy cập trực tiếp vào IP cũ ở firewall.
-- Nếu 9Router lỗi 429, 5xx hoặc timeout, cờ `ai.router.failover` chuyển sang Gemini (key trong Secrets). Khi cả hai cùng lỗi, app trả lời từ dữ liệu trên máy. Quota của người dùng được hoàn qua RPC `refund_ai_quota`; RPC này chỉ `service_role` gọi được nên người dùng không tự hoàn quota được.
-- Header debug `x-finmi-flags` và `x-finmi-fault`, cùng `_meta` usage trong response, chỉ hoạt động khi đặt `AI_ALLOW_DEBUG_HEADERS=true` hoặc `AI_EXPOSE_USAGE_META=true`. Hai biến này **không được bật ở production**.
+- Gemini là nhà cung cấp duy nhất cho chatbot online. `GEMINI_API_KEY` chỉ nằm
+  trong Supabase Secrets; không nhúng khóa vào Flutter hoặc Git.
+- OCR hóa đơn và nhận dạng giọng nói chạy trên thiết bị. Ảnh và âm thanh không
+  được tải lên Supabase để xử lý AI.
+- Chatbot chỉ nhận câu hỏi cùng facts tài chính đã whitelist. Bản nháp thu chi
+  chỉ được ghi vào outbox sau khi người dùng xác nhận.
+- Header debug `x-finmi-flags` và `_meta` usage trong response chỉ hoạt động khi
+  đặt `AI_ALLOW_DEBUG_HEADERS=true` hoặc `AI_EXPOSE_USAGE_META=true`. Hai biến
+  này **không được bật ở production**.
 
 ## Trước production
 

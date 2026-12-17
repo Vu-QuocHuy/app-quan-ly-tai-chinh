@@ -6,7 +6,6 @@ void main() {
   const serverFlags = FeatureFlags(
     onlineAi: true,
     cloudSync: false,
-    externalRates: true,
     aiOptimizations: {AiOptimizationFlag.chatPromptV2},
   );
 
@@ -20,11 +19,11 @@ void main() {
       expect(flags.onlineAi, isTrue);
     });
 
-    test('b1 turns on all 10 AI optimisation flags', () {
+    test('b1 turns on all 4 AI optimisation flags', () {
       final flags = AiFlagProfile.parse('b1').apply(FeatureFlags.defaults);
 
       expect(flags.aiOptimizations, AiOptimizationFlag.values.toSet());
-      expect(AiOptimizationFlag.values, hasLength(6));
+      expect(AiOptimizationFlag.values, hasLength(4));
     });
 
     test('only: enables just the listed flags', () {
@@ -64,19 +63,19 @@ void main() {
   });
 
   group('headerValue', () {
-    test('b1 lists all 10 flags as =1 in catalogue order', () {
+    test('b1 lists all 4 flags as =1 in catalogue order', () {
       final header = AiFlagProfile.parse('b1').headerValue!;
       final parts = header.split(',');
 
-      expect(parts, hasLength(6));
+      expect(parts, hasLength(4));
       expect(parts.every((part) => part.endsWith('=1')), isTrue);
       expect(parts.first, 'ai.chat.local_router=1');
     });
 
-    test('b0 lists all 6 flags as =0', () {
+    test('b0 lists all 4 flags as =0', () {
       final parts = AiFlagProfile.parse('b0').headerValue!.split(',');
 
-      expect(parts, hasLength(6));
+      expect(parts, hasLength(4));
       expect(parts.every((part) => part.endsWith('=0')), isTrue);
     });
 

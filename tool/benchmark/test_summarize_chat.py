@@ -117,7 +117,7 @@ class TokenColumnsTest(unittest.TestCase):
     def test_local_turns_count_as_zero_tokens(self):
         cloud = {**row(llm=1, cloud=1), "input_tokens": 900, "output_tokens": 100,
                  "thinking_tokens": "", "cached_tokens": 450, "truncated_calls": 1,
-                 "failover": "true", "provider": "gemini"}
+                 "provider": "gemini"}
         local = {**row(llm=0, cloud=0, route="local"), "truncated_calls": 0}
         s = self.tokens([cloud, local])["b0"]
         self.assertEqual(s["token_reported_turns"], 1)
@@ -125,7 +125,6 @@ class TokenColumnsTest(unittest.TestCase):
         self.assertAlmostEqual(s["avg_input_tokens_cloud"], 900)
         self.assertAlmostEqual(s["cached_share"], 0.5)
         self.assertEqual(s["truncated_turns"], 1)
-        self.assertEqual(s["failover_turns"], 1)
 
 
 class MarkdownTest(unittest.TestCase):

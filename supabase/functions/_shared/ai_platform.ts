@@ -1,10 +1,9 @@
-// Shared AI platform helpers (TV3): token usage parsing, circuit breaker,
-// provider URL validation and server-side feature flag evaluation.
+// Shared Gemini usage and server-side feature flag helpers.
 // Kept free of network I/O so it can be unit tested with `deno test`.
 
 type JsonObject = Record<string, unknown>;
 
-export type AiProvider = "gemini" | "9router" | "groq" | "local" | "none";
+export type AiProvider = "gemini";
 
 export type AiUsage = {
   inputTokens: number;
@@ -19,8 +18,6 @@ export const aiFlagKeys = [
   "ai.chat.local_router",
   "ai.chat.merge_calls",
   "ai.chat.prompt_v2",
-  "ai.classify.local",
-  "ai.router.failover",
   "ai.telemetry.upload",
 ] as const;
 
@@ -70,110 +67,14 @@ export function geminiUsage(payload: unknown): AiUsage | null {
   };
 }
 
-/**
- * The provider stopped because the output hit the token limit: OpenAI-style
- * `finish_reason: "length"` (9Router) or Gemini `finishReason: "MAX_TOKENS"`.
- */
+/** Gemini reports token-limited output with finishReason = MAX_TOKENS. */
 export function isOutputTruncated(payload: unknown): boolean {
   if (!isObject(payload)) return false;
-  const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
-  if (isObject(choice) && choice.finish_reason === "length") return true;
   const candidate = Array.isArray(payload.candidates) ? payload.candidates[0] : null;
   return isObject(candidate) && candidate.finishReason === "MAX_TOKENS";
 }
 
-/** OpenAI-compatible (9Router) `usage` block. */
-export function openAiUsage(payload: unknown): AiUsage | null {
-  if (!isObject(payload) || !isObject(payload.usage)) return null;
-  const usage = payload.usage;
-  const inputTokens = count(usage.prompt_tokens);
-  const completionTokens = count(usage.completion_tokens);
-  const details = isObject(usage.completion_tokens_details) ? usage.completion_tokens_details : {};
-  const promptDetails = isObject(usage.prompt_tokens_details) ? usage.prompt_tokens_details : {};
-  const thinkingTokens = Math.min(count(details.reasoning_tokens), completionTokens);
-  const reportedTotal = count(usage.total_tokens);
-  return {
-    inputTokens,
-    // Keep output and thinking disjoint so input + output + thinking = total.
-    outputTokens: completionTokens - thinkingTokens,
-    thinkingTokens,
-    cachedTokens: count(promptDetails.cached_tokens),
-    totalTokens: reportedTotal > 0 ? reportedTotal : inputTokens + completionTokens,
-  };
-}
-
-export type BreakerState = "closed" | "open" | "half_open";
-
-/**
- * Per-isolate circuit breaker. Edge Function isolates are reused while warm,
- * so the state protects bursts of traffic but is not shared across isolates.
- */
-export class CircuitBreaker {
-  private failures = 0;
-  private openedAt = 0;
-  private probeInFlight = false;
-
-  constructor(
-    readonly failureThreshold: number,
-    readonly cooldownMs: number,
-    private readonly now: () => number = Date.now,
-  ) {}
-
-  get state(): BreakerState {
-    if (this.failures < this.failureThreshold) return "closed";
-    return this.now() - this.openedAt >= this.cooldownMs ? "half_open" : "open";
-  }
-
-  /** Whether the primary provider may be called now. */
-  allowRequest(): boolean {
-    const state = this.state;
-    if (state === "closed") return true;
-    if (state === "open") return false;
-    if (this.probeInFlight) return false;
-    this.probeInFlight = true;
-    return true;
-  }
-
-  recordSuccess(): void {
-    this.failures = 0;
-    this.openedAt = 0;
-    this.probeInFlight = false;
-  }
-
-  recordFailure(): void {
-    this.probeInFlight = false;
-    const failedProbe = this.state === "half_open";
-    this.failures += 1;
-    if (failedProbe || this.failures >= this.failureThreshold) {
-      // A failed half-open probe re-opens the circuit for a full cooldown.
-      this.failures = Math.max(this.failures, this.failureThreshold);
-      this.openedAt = this.now();
-    }
-  }
-}
-
-/**
- * 9Router must be reached over HTTPS on an allow-listed host, with an
- * OpenAI-compatible `/v1` base path. Returns the normalized base URL.
- */
-export function validateNinerRouterBaseUrl(value: string, allowedHosts: readonly string[]): string {
-  const url = new URL(value.trim());
-  const hosts = allowedHosts.map((host) => host.trim().toLowerCase()).filter((host) => host.length > 0);
-  if (url.protocol !== "https:") throw new Error("insecure-protocol");
-  if (hosts.length === 0 || !hosts.includes(url.hostname.toLowerCase())) throw new Error("host-not-allowed");
-  if (url.username || url.password || url.search || url.hash) throw new Error("invalid-url");
-  if (url.pathname.replace(/\/+$/, "") !== "/v1") throw new Error("invalid-path");
-  return url.toString().replace(/\/+$/, "");
-}
-
-export function parseAllowedHosts(value: string | undefined, fallback: string): string[] {
-  return (value?.trim() ? value : fallback)
-    .split(",")
-    .map((host) => host.trim().toLowerCase())
-    .filter((host) => host.length > 0);
-}
-
-/** `x-finmi-flags: ai.router.failover=1,ai.chat.prompt_v2=0` (debug only). */
+/** Debug-only `x-finmi-flags` overrides for known AI flags. */
 export function parseFlagOverrides(header: string | null): Map<AiFlagKey, boolean> {
   const overrides = new Map<AiFlagKey, boolean>();
   if (!header) return overrides;
@@ -226,20 +127,6 @@ export function flagSetLabel(flags: ReadonlySet<string>): string {
   return keys.length === 0 ? "none" : keys.join(",");
 }
 
-/** Error codes caused by the AI provider rather than by the user's input. */
-const providerFailureCodes = new Set([
-  "MODEL_RATE_LIMITED",
-  "MODEL_ERROR",
-  "MODEL_TIMEOUT",
-  "EMPTY_MODEL_RESPONSE",
-  "INVALID_MODEL_JSON",
-  "AI_NOT_CONFIGURED",
-]);
-
-export function isProviderFailureCode(code: string): boolean {
-  return providerFailureCodes.has(code);
-}
-
 /** Quota is refunded for provider-side failures (5xx and upstream 429). */
 export function shouldRefundQuota(status: number, code: string): boolean {
   return status >= 500 || code === "MODEL_RATE_LIMITED";
@@ -256,11 +143,4 @@ export function sanitizeSchemaForGemini(schema: unknown, isPropertyMap = false):
     result[key] = sanitizeSchemaForGemini(value, !isPropertyMap && key === "properties");
   }
   return result;
-}
-
-export type InjectedFault = "429" | "500" | "timeout";
-
-export function parseInjectedFault(value: string | null | undefined): InjectedFault | null {
-  const normalized = value?.trim().toLowerCase();
-  return normalized === "429" || normalized === "500" || normalized === "timeout" ? normalized : null;
 }

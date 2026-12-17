@@ -138,7 +138,6 @@ void main() {
         thinkingTokens: 30,
         cachedTokens: 512,
         truncatedCalls: 1,
-        failover: true,
         provider: 'gemini',
       ),
     );
@@ -147,10 +146,7 @@ void main() {
     ).run(questions: [_q('Q13', 'reasoning', 'x')]).toList();
     final line = aiLabBatchCsv(rows).trim().split('\n')[1];
 
-    expect(
-      line,
-      endsWith(',cloud,1,1,800,,false,900,120,30,512,1,true,gemini'),
-    );
+    expect(line, endsWith(',cloud,1,1,800,,false,900,120,30,512,1,gemini'));
   });
 
   test(
@@ -258,8 +254,7 @@ void main() {
         aiLabBatchCsv(const []).trim(),
         'question_id,group,flag_profile,run,route,llm_calls,cloud_calls,'
         'duration_ms,contains_expected,misrouted_write,input_tokens,'
-        'output_tokens,thinking_tokens,cached_tokens,truncated_calls,'
-        'failover,provider',
+        'output_tokens,thinking_tokens,cached_tokens,truncated_calls,provider',
       );
       expect(aiLabBatchCsvColumns, [
         'question_id',
@@ -277,7 +272,6 @@ void main() {
         'thinking_tokens',
         'cached_tokens',
         'truncated_calls',
-        'failover',
         'provider',
       ]);
     });
@@ -315,9 +309,9 @@ void main() {
       expect(
         lines[1],
         'Q01,lookup,"only:ai.chat.local_router,""x""",2,local,0,0,41,true,'
-        'false,,,,,0,false,',
+        'false,,,,,0,',
       );
-      expect(lines[2], 'Q21,write,b1,1,command,1,1,900,,false,,,,,0,false,');
+      expect(lines[2], 'Q21,write,b1,1,command,1,1,900,,false,,,,,0,');
     });
   });
 

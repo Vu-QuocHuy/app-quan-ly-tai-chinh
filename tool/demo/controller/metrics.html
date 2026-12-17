@@ -61,8 +61,6 @@
   .calls { max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
   .calls table { font-size: 13px; }
   .calls thead th { position: sticky; top: 0; background: var(--panel2); z-index: 1; }
-  .fo { display: inline-block; font-weight: 800; font-size: 12px; padding: 0 6px; border-radius: 4px;
-    background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); }
 </style>
 </head>
 <body>
@@ -71,7 +69,6 @@
     <pattern id="pat-local" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" style="fill:var(--route-local)"/></pattern>
     <pattern id="pat-cloud" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" style="fill:var(--route-cloud)"/><line x1="0" y1="0" x2="0" y2="7" stroke-width="2.6" style="stroke:var(--panel)"/></pattern>
     <pattern id="pat-fallback" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--route-fallback)"/><circle cx="3.5" cy="3.5" r="1.5" style="fill:var(--panel)"/></pattern>
-    <pattern id="pat-degraded" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" style="fill:var(--route-degraded)"/><path d="M0 0L7 7M7 0L0 7" stroke-width="1.4" style="stroke:var(--panel)"/></pattern>
     <pattern id="pat-other" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" style="fill:var(--route-other)"/><path d="M0 3H6" stroke-width="1.5" style="stroke:var(--panel)"/></pattern>
     <pattern id="pat-input" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" style="fill:var(--tok-input)"/></pattern>
     <pattern id="pat-think" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" style="fill:var(--tok-think)"/><line x1="0" y1="0" x2="0" y2="7" stroke-width="2.6" style="stroke:var(--panel)"/></pattern>
@@ -409,12 +406,11 @@
           return '<tr><td>' + esc(call.action === null ? L.DASH : call.action) + '</td>' +
             '<td class="num">' + esc(L.formatMs(call.durationMs)) + '</td>' +
             '<td class="num">' + esc(L.formatInt(L.sumTokens(call))) + '</td>' +
-            '<td>' + esc(call.provider === null ? L.DASH : call.provider) + '</td>' +
-            '<td>' + (call.failover ? '<span class="fo">⇄ DỰ PHÒNG</span>' : L.DASH) + '</td></tr>';
+            '<td>' + esc(call.provider === null ? L.DASH : call.provider) + '</td></tr>';
         }).join('');
         body = '<div class="calls" tabindex="0" role="region" aria-label="Lời gọi API của ' + NAMES[p] + '"><table><thead><tr>' +
           '<th scope="col">Hành động</th><th scope="col" class="num">Thời gian</th><th scope="col" class="num">Token</th>' +
-          '<th scope="col">Nhà cung cấp</th><th scope="col">Dự phòng</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+          '<th scope="col">Nhà cung cấp</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       }
       return '<div>' + colHead(p) + body + '</div>';
     }).join('');

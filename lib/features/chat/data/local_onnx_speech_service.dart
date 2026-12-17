@@ -30,7 +30,8 @@ class LocalSpeechResponse {
       encodeMs: (map['encodeMs'] as num?)?.toInt() ?? 0,
       decodeMs: (map['decodeMs'] as num?)?.toInt() ?? 0,
       totalMs: (map['totalMs'] as num?)?.toInt() ?? 0,
-      modelName: map['modelName'] as String? ?? 'silero_vad+zipformer_30m_vi_int8',
+      modelName:
+          map['modelName'] as String? ?? 'silero_vad+zipformer_30m_vi_int8',
     );
   }
 }
@@ -46,9 +47,9 @@ class LocalOnnxSpeechService {
   bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Returns `null` only when native offline STT is unsupported/unregistered
-  /// (e.g. Web or host tests without the Android channel) so callers can fall
-  /// back to the cloud `ai-api/transcribe` endpoint.
+  /// Returns `null` when native offline STT is unsupported, unregistered, or
+  /// returns an unusable response. Callers should report that local STT is
+  /// unavailable; voice audio is never sent to a cloud transcription service.
   Future<LocalSpeechResponse?> transcribeWav(
     Uint8List wavBytes, {
     String locale = 'vi-VN',
@@ -64,7 +65,9 @@ class LocalOnnxSpeechService {
     } on MissingPluginException {
       return null;
     } on PlatformException catch (error) {
-      throw StateError(error.message ?? 'Không thể nhận diện giọng nói offline.');
+      throw StateError(
+        error.message ?? 'Không thể nhận diện giọng nói offline.',
+      );
     }
   }
 }

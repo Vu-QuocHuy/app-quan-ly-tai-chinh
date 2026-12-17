@@ -50,7 +50,7 @@ class AiFlagOverrides extends ChangeNotifier {
     return AiFlagProfileKind.custom;
   }
 
-  /// `x-finmi-flags` value (all 6 flags as `key=1|0`), `null` without override.
+  /// `x-finmi-flags` value (all 4 flags as `key=1|0`), `null` without override.
   String? get headerValue {
     final value = _enabled;
     if (value == null) return null;
@@ -96,7 +96,6 @@ class AiFlagOverrides extends ChangeNotifier {
     return FeatureFlags(
       onlineAi: fromServer.onlineAi,
       cloudSync: fromServer.cloudSync,
-      externalRates: fromServer.externalRates,
       aiOptimizations: Set.unmodifiable(value),
     );
   }

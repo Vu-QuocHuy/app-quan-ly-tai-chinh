@@ -7,10 +7,9 @@
 - Flutter + Material 3, Riverpod, GoRouter.
 - Drift/SQLite; tiền lưu bằng số nguyên theo đơn vị nhỏ nhất.
 - Adapter ingestion thống nhất cho XML, PDF text và OCR.
-- OCR ảnh hóa đơn dùng model ONNX tự xây, đã lượng tử hóa INT8, chạy hoàn toàn trên thiết bị Android (xem mục *OCR hóa đơn*). Chatbot và bản nháp giao dịch dùng 9Router và cần kết nối mạng.
-- Khóa 9router chỉ được lưu trong Supabase Secrets.
+- OCR ảnh hóa đơn dùng model ONNX tự xây, đã lượng tử hóa INT8, chạy hoàn toàn trên thiết bị Android (xem mục *OCR hóa đơn*). Chatbot và bản nháp giao dịch dùng Gemini qua Supabase Edge Function.
+- Gemini API key chỉ được lưu trong Supabase Secrets.
 - Trợ lý tài chính gửi câu hỏi và facts được whitelist từ dữ liệu local tới LLM để trả lời; ảnh hóa đơn được xử lý trong luồng OCR riêng.
-- Connector tỷ giá chỉ gọi provider allowlist ở backend, có timeout và hiển thị nguồn cập nhật.
 - Nhóm chi tiêu dùng Supabase RLS: tạo/tham gia bằng mã mời, chia đều/theo số tiền/theo phần trăm, gán từng dòng hàng (nhập tay) cho thành viên và ghi nhận tất toán.
 - Có thể chia sẻ hóa đơn cá nhân vào team hoặc cho tài khoản khác bằng snapshot tối thiểu; hóa đơn gốc không bị công khai. Chia sẻ trực tiếp có hộp thư chờ chấp nhận và hỗ trợ thu hồi.
 
@@ -94,7 +93,7 @@ flutter test tool/benchmark_local_database.dart
 
 Luồng quét ảnh chỉ trích **bốn trường**: tên cửa hàng, địa chỉ, ngày giờ và tổng tiền. Không tự trích dòng hàng để hiển thị và không có AI tự phân loại; người dùng chọn một danh mục cho cả hóa đơn ở màn hình kiểm tra. Kế hoạch và số đo: [`docs/ai-optimization/ocr-4-truong-ke-hoach-trien-khai.md`](docs/ai-optimization/ocr-4-truong-ke-hoach-trien-khai.md).
 
-Ảnh hóa đơn được đọc **hoàn toàn bằng model OCR chạy trên thiết bị** (mặc định `LOCAL_OCR_MODE=local`); ảnh không rời máy và không dùng Gemini cho OCR. Trường nào model chưa chắc được đánh dấu để người dùng kiểm tra ở màn hình review. Hiện chỉ có engine Android. Giá trị `fallback` (gửi ảnh lên backend, dùng OCR trên thiết bị khi lỗi mạng) chỉ còn là đường cũ để so sánh, không dùng trong sản phẩm.
+Ảnh hóa đơn được đọc **hoàn toàn bằng model OCR chạy trên thiết bị**; không cần cấu hình mode và ảnh không rời máy. Gemini không được dùng cho OCR. Trường nào model chưa chắc được đánh dấu để người dùng kiểm tra ở màn hình review. Hiện chỉ có engine Android.
 
 OCR trên thiết bị gồm detector `PP-OCRv6_tiny_det` (FP32) và recognizer `VieSVTR` INT8 static, chạy bằng ONNX Runtime trong `LocalReceiptOcrEngine.kt`; model nằm ở `android/app/src/main/assets/ocr/`. File `viesvtr_int8_static.onnx` đang đóng gói là bản fine-tune (trùng mã băm MD5 với `artifacts/viesvtr_finetuned/viesvtr_ft_int8_static.onnx`, khác bản gốc trong `artifacts/viesvtr_quantized/`); việc giữ bản fine-tune hay quay về bản gốc đang chờ quyết định. Các script huấn luyện/đo nằm trong `tool/` (xem [`tool/README.md`](tool/README.md)).
 
@@ -102,16 +101,13 @@ Thư mục `ml/receipt_ocr` (pipeline nghiên cứu fine-tune `PP-OCRv5_mobile_r
 
 ## Bật backend AI bằng Supabase Edge Function
 
-AI chỉ được gọi khi người dùng đã đăng nhập Supabase. 9router API key không nằm trong APK; key được lưu trong Supabase Secrets.
+Chatbot online chỉ được gọi khi người dùng đã đăng nhập Supabase. Gemini API key không nằm trong APK; key được lưu trong Supabase Secrets.
 
 Đăng nhập Supabase CLI, liên kết project và đặt secret:
 
 ```bash
 supabase link --project-ref YOUR_PROJECT_REF
 supabase db push
-supabase secrets set NINER_ROUTER_API_KEY=your_9router_key
-supabase secrets set NINER_ROUTER_BASE_URL=https://finmi.ddns.net/v1
-supabase secrets set NINER_ROUTER_ALLOWED_HOSTS=finmi.ddns.net
 supabase secrets set AI_FLAG_ENVIRONMENT=production  # dev/staging cho project thử nghiệm
 supabase secrets set GEMINI_API_KEY=your_gemini_api_key
 supabase secrets set AI_MAX_REQUESTS_PER_MINUTE=30
@@ -133,7 +129,7 @@ flutter run --dart-define-from-file=config/supabase.local.json
 Mặc định lệnh trên chạy flavor `dev`. Với staging hoặc production, dùng thêm
 `--flavor staging`/`--flavor production` và đặt `APP_ENV` tương ứng.
 
-Chat và bản nháp giao dịch dùng model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`) qua 9Router; phiên âm dùng `openai/gpt-4o-transcribe`. Chat gửi câu hỏi cùng facts đã whitelist từ dữ liệu local cho LLM trả lời.
+Chat và bản nháp giao dịch dùng Gemini. Chat gửi câu hỏi cùng facts đã whitelist từ dữ liệu local; OCR hóa đơn và nhận dạng giọng nói chạy local trên thiết bị, không gửi ảnh hoặc âm thanh lên API.
 
 API chat được gọi trực tiếp từ màn hình trợ lý.
 
@@ -141,9 +137,9 @@ Function `ai-api` bật `verify_jwt = true`; chỉ phiên Supabase hợp lệ m�
 Khi đưa web lên production, có thể khóa origin bằng `AI_ALLOWED_ORIGINS`, ví dụ
 `https://app.example.com`; nên đặt thêm `AI_REQUIRE_ORIGIN_ALLOWLIST=true` và
 `DELETE_ACCOUNT_REQUIRE_ORIGIN_ALLOWLIST=true` cùng allowlist tương ứng.
-Không đặt API key 9router hoặc service role vào Flutter.
-Luồng trích xuất bất đồng bộ dùng `extract_submit/status/cancel/retry`, lưu input
-trong bucket private `ai-inputs`, và cần scheduler gọi `ai-worker` bằng secret nội bộ.
+Không đặt Gemini API key hoặc service role vào Flutter.
+Các job trích xuất cũ được worker dọn theo retention; ứng dụng hiện không tạo
+job `extract_submit/status/cancel/retry` mới.
 Có thể dùng GitHub Actions định kỳ trong `.github/workflows/ai-worker.yml`; hãy
 đặt `SUPABASE_FUNCTION_URL` và `AI_WORKER_SECRET` trong GitHub Actions Secrets.
 Workflow `.github/workflows/production-health.yml` kiểm tra endpoint health và

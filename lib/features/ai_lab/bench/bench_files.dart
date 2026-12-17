@@ -150,7 +150,7 @@ class BenchSession {
 
   final Directory dir;
   final String id;
-  final Map<String, List<String>> _columns = {};
+  final Set<String> _startedFiles = {};
 
   static Future<BenchSession> start(
     Directory resultsDir, {
@@ -180,8 +180,7 @@ class BenchSession {
     assert(cells.length == columns.length, '$name: ${cells.length} ô');
     final target = file(name);
     final buffer = StringBuffer();
-    if (!_columns.containsKey(name)) {
-      _columns[name] = columns;
+    if (_startedFiles.add(name)) {
       if (!await target.exists()) buffer.writeln(benchCsvLine(columns));
     }
     buffer.writeln(benchCsvLine(cells));

@@ -4,10 +4,7 @@ import 'package:hoadon_insight/core/config/ai_flag_profile.dart';
 import 'package:hoadon_insight/core/config/feature_flags.dart';
 
 AiFlagOverrides _make({String profile = 'server', bool allow = true}) =>
-    AiFlagOverrides(
-      profile: AiFlagProfile.parse(profile),
-      allowChanges: allow,
-    );
+    AiFlagOverrides(profile: AiFlagProfile.parse(profile), allowChanges: allow);
 
 void main() {
   group('trạng thái ban đầu', () {
@@ -26,7 +23,7 @@ void main() {
       expect(_make(profile: 'b0').enabled, isEmpty);
       final b1 = _make(profile: 'b1');
       expect(b1.kind, AiFlagProfileKind.b1);
-      expect(b1.enabledCount, 6);
+      expect(b1.enabledCount, 4);
       final custom = _make(profile: 'only:ai.chat.local_router');
       expect(custom.kind, AiFlagProfileKind.custom);
       expect(custom.enabled, {AiOptimizationFlag.chatLocalRouter});
@@ -42,7 +39,7 @@ void main() {
       expect(o.enabledCount, 1);
     });
 
-    test('tắt cờ cuối cùng -> b0; bật đủ 10 -> b1', () {
+    test('tắt cờ cuối cùng -> b0; bật đủ 4 -> b1', () {
       final o = _make();
       o.setFlag(AiOptimizationFlag.chatMergeCalls, true);
       o.setFlag(AiOptimizationFlag.chatMergeCalls, false);
@@ -51,7 +48,7 @@ void main() {
         o.setFlag(flag, true);
       }
       expect(o.kind, AiFlagProfileKind.b1);
-      expect(o.enabledCount, 6);
+      expect(o.enabledCount, 4);
     });
 
     test('tắt một cờ khi từ server -> b0 (không phải server)', () {
@@ -83,11 +80,11 @@ void main() {
   });
 
   group('setAll', () {
-    test('true -> b1, false -> b0, đều có header đủ 10 cờ', () {
+    test('true -> b1, false -> b0, đều có header đủ 4 cờ', () {
       final o = _make();
       o.setAll(true);
       expect(o.kind, AiFlagProfileKind.b1);
-      expect(o.headerValue!.split(','), hasLength(6));
+      expect(o.headerValue!.split(','), hasLength(4));
       expect(o.headerValue, isNot(contains('=0')));
       o.setAll(false);
       expect(o.kind, AiFlagProfileKind.b0);
@@ -121,8 +118,8 @@ void main() {
 
     test('từ server: nền "tắt hết"', () {
       final o = _make();
-      o.applyMap({'ai.router.failover': true});
-      expect(o.enabled, {AiOptimizationFlag.routerFailover});
+      o.applyMap({'ai.chat.prompt_v2': true});
+      expect(o.enabled, {AiOptimizationFlag.chatPromptV2});
     });
 
     test('không có khóa hợp lệ nào -> không đổi gì (vẫn server)', () {
@@ -135,7 +132,7 @@ void main() {
   });
 
   group('headerValue', () {
-    test('đủ 6 khóa theo thứ tự enum, key=1|0', () {
+    test('đủ 4 khóa theo thứ tự enum, key=1|0', () {
       final o = _make();
       o.setFlag(AiOptimizationFlag.chatMergeCalls, true);
       final parts = o.headerValue!.split(',');
@@ -166,7 +163,7 @@ void main() {
       final o = _make(profile: 'b1', allow: false);
       o.setAll(false);
       expect(o.kind, AiFlagProfileKind.b1);
-      expect(o.enabledCount, 6);
+      expect(o.enabledCount, 4);
     });
 
     test('mặc định canChange = false khi test (không có AI_LAB)', () {
@@ -178,7 +175,6 @@ void main() {
     const server = FeatureFlags(
       onlineAi: false,
       cloudSync: false,
-      externalRates: true,
       aiOptimizations: {AiOptimizationFlag.chatPromptV2},
     );
 
@@ -194,7 +190,6 @@ void main() {
       expect(flags.aiFlagSet, 'ai.chat.merge_calls');
       expect(flags.onlineAi, isFalse);
       expect(flags.cloudSync, isFalse);
-      expect(flags.externalRates, isTrue);
     });
   });
 }

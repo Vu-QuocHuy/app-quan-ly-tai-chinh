@@ -18,7 +18,6 @@ const String aiLabControllerOrigin = 'http://localhost:8090';
 
 const int aiLabMaxAskLength = 500;
 const String aiLabAssetPrefix = 'assets/ai_lab/';
-const Set<String> aiLabFaults = {'429', '500', 'timeout'};
 
 /// A command received from the controller page.
 @immutable
@@ -35,19 +34,6 @@ class AiLabAsk extends AiLabCommand {
 
   @override
   int get hashCode => Object.hash('ask', text);
-}
-
-class AiLabFault extends AiLabCommand {
-  const AiLabFault(this.fault);
-
-  /// `429`, `500`, `timeout` or `null` (no fault).
-  final String? fault;
-
-  @override
-  bool operator ==(Object other) => other is AiLabFault && other.fault == fault;
-
-  @override
-  int get hashCode => Object.hash('fault', fault);
 }
 
 class AiLabImportAsset extends AiLabCommand {
@@ -142,12 +128,6 @@ AiLabCommand? parseAiLabMessage(Object? data, String origin) {
           return null;
         }
         return AiLabAsk(value);
-      case 'fault':
-        if (value == null) return const AiLabFault(null);
-        if (value is String && aiLabFaults.contains(value)) {
-          return AiLabFault(value);
-        }
-        return null;
       case 'importAsset':
         if (value is! String) return null;
         if (!value.startsWith(aiLabAssetPrefix) ||
@@ -176,9 +156,6 @@ Future<void> runAiLabCommand(AiLabActions actions, AiLabCommand command) {
   switch (command) {
     case AiLabAsk(:final text):
       return actions.askPreset(text);
-    case AiLabFault(:final fault):
-      actions.setFault(fault);
-      return Future<void>.value();
     case AiLabImportAsset(:final assetPath):
       return actions.importAsset(assetPath);
     case AiLabReset():

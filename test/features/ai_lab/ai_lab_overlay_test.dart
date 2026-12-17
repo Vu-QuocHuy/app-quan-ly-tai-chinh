@@ -30,9 +30,12 @@ void main() {
   setUp(() => AiLabStore.instance.reset());
   tearDown(() => AiLabStore.instance.reset());
 
-  test('AiLabConfig.enabled mặc định tắt khi không có --dart-define=AI_LAB', () {
-    expect(AiLabConfig.enabled, isFalse);
-  });
+  test(
+    'AiLabConfig.enabled mặc định tắt khi không có --dart-define=AI_LAB',
+    () {
+      expect(AiLabConfig.enabled, isFalse);
+    },
+  );
 
   testWidgets('enabled=false -> không dựng overlay (child nguyên vẹn)', (
     tester,
@@ -129,11 +132,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          builder: (context, child) => AiLabOverlay(
-            enabled: true,
-            overrides: overrides,
-            child: child!,
-          ),
+          builder: (context, child) =>
+              AiLabOverlay(enabled: true, overrides: overrides, child: child!),
           home: const Scaffold(),
         ),
       ),
@@ -146,6 +146,6 @@ void main() {
     overrides.setFlag(AiOptimizationFlag.chatLocalRouter, true);
     await tester.pump();
     expect(find.text('TÙY CHỈNH'), findsOneWidget);
-    expect(find.text('1/6 bật'), findsOneWidget);
+    expect(find.text('1/4 bật'), findsOneWidget);
   });
 }

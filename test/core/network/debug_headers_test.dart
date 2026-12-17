@@ -26,15 +26,11 @@ void main() {
     );
 
     expect(headers['x-finmi-flags'], isNot(contains('=1')));
-    expect(headers['x-finmi-flags']!.split(','), hasLength(6));
+    expect(headers['x-finmi-flags']!.split(','), hasLength(4));
   });
 
   test('release builds never send debug headers', () {
-    final headers = aiDebugHeaders(
-      flagsHeader: _header('b1'),
-      debug: false,
-      fault: '429',
-    );
+    final headers = aiDebugHeaders(flagsHeader: _header('b1'), debug: false);
 
     expect(headers, isEmpty);
   });
@@ -43,25 +39,5 @@ void main() {
     final headers = aiDebugHeaders(flagsHeader: _header('server'), debug: true);
 
     expect(headers.containsKey('x-finmi-flags'), isFalse);
-  });
-
-  test('a simulated fault adds x-finmi-fault', () {
-    final headers = aiDebugHeaders(
-      flagsHeader: _header('server'),
-      debug: true,
-      fault: 'timeout',
-    );
-
-    expect(headers, {'x-finmi-fault': 'timeout'});
-  });
-
-  test('an unsupported fault value is dropped', () {
-    final headers = aiDebugHeaders(
-      flagsHeader: _header('server'),
-      debug: true,
-      fault: '404',
-    );
-
-    expect(headers, isEmpty);
   });
 }

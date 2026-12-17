@@ -17,7 +17,7 @@
 ## 1. Bối cảnh & Mục tiêu
 Trước tối ưu, tính năng nhập giọng nói trong `ChatScreen` mã hóa WAV 16 kHz sang Base64 (+33% dung lượng) và gửi lên Supabase Edge Function `ai-api` → **Groq Cloud Whisper API**. Kiến trúc này phụ thuộc mạng/API key, tốn độ trễ truyền tải và phải gửi bản ghi âm người dùng ra máy chủ ngoài.
 
-**Mục tiêu:** Chuyển tầng **VAD + Speech-to-Text** trên Android sang **100% offline trên thiết bị**, dung lượng gọn (~30–35 MB), độ trễ thấp (`< 0,3 giây/câu`), độ chính xác thực tế cao ngay cả khi có nhiễu nền; Web giữ fallback `ai-api/transcribe`.
+**Mục tiêu:** Chuyển tầng **VAD + Speech-to-Text** sang xử lý local trên thiết bị, không tải bản ghi âm lên Edge Function; Android dùng model ONNX (~30–35 MB), độ trễ thấp (`< 0,3 giây/câu`) và độ chính xác thực tế cao ngay cả khi có nhiễu nền.
 
 ---
 
@@ -61,7 +61,7 @@ Trước tối ưu, tính năng nhập giọng nói trong `ChatScreen` mã hóa 
   - Bộ trích **Kaldi 80-bin Log-Mel Fbank thuần Kotlin** (cửa sổ Povey, pre-emphasis `0,97`, Radix-2 Cooley-Tukey 512-point FFT, `20–7600 Hz`, đã kiểm chứng khớp trên 8 mẫu `FinVoice` thật bằng [build_local_zipformer_int8.py](file:///home/vuquochuy/Project/Android-Improve/tool/kaggle_zipformer_bench/build_local_zipformer_int8.py)).
   - Vòng lặp giải mã **RNN-T Greedy** (`encoder` + `decoder` + `joiner`, tự động chuyển sang chữ thường/viết hoa đầu câu tiếng Việt).
   - Đăng ký qua `MethodChannel("hoadoninsight/local_stt")` trong [MainActivity.kt](file:///home/vuquochuy/Project/Android-Improve/android/app/src/main/kotlin/vn/hoadoninsight/hoadon_insight/MainActivity.kt).
-- **Flutter Service & UI**: [local_onnx_speech_service.dart](file:///home/vuquochuy/Project/Android-Improve/lib/features/chat/data/local_onnx_speech_service.dart) + [chat_screen.dart](file:///home/vuquochuy/Project/Android-Improve/lib/features/chat/presentation/chat_screen.dart) (Android chạy 100% offline không cần `Supabase`/`GROQ_API_KEY`; Web giữ fallback `ai-api/transcribe`).
+- **Flutter Service & UI**: local ONNX speech service tích hợp với chat. Android chạy hoàn toàn offline và không cần Supabase hay API key; Web không gửi âm thanh tới `ai-api/transcribe`.
 - **Kiểm chứng**:
   - `./gradlew :app:compileDevDebugKotlin`: **BUILD SUCCESSFUL**
   - `flutter analyze`: **0 issues**

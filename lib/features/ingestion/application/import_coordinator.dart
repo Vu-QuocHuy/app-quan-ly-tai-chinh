@@ -5,7 +5,6 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../invoices/domain/invoice_models.dart';
 import '../../invoices/domain/invoice_repository.dart';
-import '../data/ai_extraction_client.dart';
 import '../data/heuristic_text_extractor.dart';
 import '../data/local_onnx_ocr_service.dart';
 import '../data/pdf_text_service.dart';
@@ -42,22 +41,18 @@ class ImportCoordinator {
     required InvoiceRepository repository,
     required XmlInvoiceExtractor xmlExtractor,
     required PdfTextService pdfTextService,
-    required AiExtractionClient aiExtractor,
     required HeuristicTextExtractor heuristicExtractor,
     LocalOnnxOcrService? localOcrService,
     DuplicateDetector duplicateDetector = const DuplicateDetector(),
     MerchantCategoryClassifier merchantClassifier =
         const MerchantCategoryClassifier(),
-    bool classifyMerchantLocally = false,
     void Function({required bool matched})? onLocalMerchantClassification,
     Uuid uuid = const Uuid(),
     Iterable<InvoiceExtractor> additionalExtractors = const [],
   }) : _repository = repository,
        _merchantClassifier = merchantClassifier,
-       _classifyMerchantLocally = classifyMerchantLocally,
        _onLocalMerchantClassification = onLocalMerchantClassification,
        _pdfTextService = pdfTextService,
-       _aiExtractor = aiExtractor,
        _heuristicExtractor = heuristicExtractor,
        _localOcrService = localOcrService,
        _localReceiptParser = LocalReceiptRuleParser(),
@@ -70,16 +65,12 @@ class ImportCoordinator {
 
   final InvoiceRepository _repository;
   final PdfTextService _pdfTextService;
-  final AiExtractionClient _aiExtractor;
   final HeuristicTextExtractor _heuristicExtractor;
   final LocalOnnxOcrService? _localOcrService;
   final LocalReceiptRuleParser _localReceiptParser;
   final DuplicateDetector _duplicateDetector;
   final MerchantCategoryClassifier _merchantClassifier;
 
-  /// H8 (`ai.classify.local`): run `merchant-rules-v1` on device instead of
-  /// calling the `classify` action (saves a round trip and a quota unit).
-  final bool _classifyMerchantLocally;
   final void Function({required bool matched})? _onLocalMerchantClassification;
 
   final Uuid _uuid;
@@ -176,26 +167,12 @@ class ImportCoordinator {
     );
     var categoryId = merchantRuleCategoryId ?? result.invoice.categoryId;
     if (merchantRuleCategoryId == null &&
-        (categoryId == null || categoryId == 'other') &&
-        _classifyMerchantLocally) {
+        (categoryId == null || categoryId == 'other')) {
       final merchantCategoryId = _merchantClassifier.classify(
         result.invoice.sellerName,
       );
       _onLocalMerchantClassification?.call(matched: merchantCategoryId != null);
       if (merchantCategoryId != null) categoryId = merchantCategoryId;
-    } else if (merchantRuleCategoryId == null &&
-        (categoryId == null || categoryId == 'other') &&
-        _aiExtractor.isConfigured) {
-      try {
-        final merchantCategoryId = await _aiExtractor.classifyMerchant(
-          result.invoice.sellerName,
-        );
-        if (merchantCategoryId != null && merchantCategoryId != 'other') {
-          categoryId = merchantCategoryId;
-        }
-      } on NetworkException {
-        // Classification is an enrichment step; import must remain offline-first.
-      }
     }
     final availableCategoryIds = categories
         .map((category) => category.id)
@@ -236,25 +213,8 @@ class ImportCoordinator {
     );
   }
 
-  Future<ExtractionResult> _extractText(ExtractionInput input) async {
-    if (!_aiExtractor.canHandle(input)) {
-      return _heuristicExtractor.extract(input);
-    }
-    try {
-      return await _aiExtractor.extract(input);
-    } on NetworkException catch (error) {
-      final fallback = await _heuristicExtractor.extract(input);
-      return ExtractionResult(
-        invoice: fallback.invoice,
-        adapterName: fallback.adapterName,
-        adapterVersion: fallback.adapterVersion,
-        warnings: [
-          'Dịch vụ AI tạm thời không khả dụng: ${error.message}',
-          ...fallback.warnings,
-        ],
-      );
-    }
-  }
+  Future<ExtractionResult> _extractText(ExtractionInput input) =>
+      _heuristicExtractor.extract(input);
 
   /// Reads the receipt with the on-device OCR (seller, address, date, total).
   /// Returns null when the engine is unavailable or found no text.

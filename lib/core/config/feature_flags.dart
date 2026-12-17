@@ -9,8 +9,7 @@ import 'app_environment.dart';
 
 enum AppFeatureFlag {
   onlineAi('online_ai'),
-  cloudSync('cloud_sync'),
-  externalRates('external_rates');
+  cloudSync('cloud_sync');
 
   const AppFeatureFlag(this.key);
 
@@ -30,12 +29,6 @@ enum AiOptimizationFlag {
 
   /// TV2 – H5: shorter `answerChat` system prompt (server).
   chatPromptV2('ai.chat.prompt_v2'),
-
-  /// TV2 – H8: run `merchant-rules-v1` on device (client).
-  classifyLocal('ai.classify.local'),
-
-  /// TV3 – N5: circuit breaker + failover 9Router → Gemini → local (server).
-  routerFailover('ai.router.failover'),
 
   /// TV3 – N3: upload client AI telemetry to `ai_client_events` (client).
   telemetryUpload('ai.telemetry.upload');
@@ -57,7 +50,6 @@ class FeatureFlags {
   const FeatureFlags({
     this.onlineAi = true,
     this.cloudSync = true,
-    this.externalRates = true,
     this.aiOptimizations = const {},
   });
 
@@ -65,7 +57,6 @@ class FeatureFlags {
 
   final bool onlineAi;
   final bool cloudSync;
-  final bool externalRates;
 
   /// Enabled AI optimization flags. Missing = OFF (baseline behaviour).
   final Set<AiOptimizationFlag> aiOptimizations;
@@ -81,7 +72,6 @@ class FeatureFlags {
   FeatureFlags _withAi(AiOptimizationFlag flag, bool value) => FeatureFlags(
     onlineAi: onlineAi,
     cloudSync: cloudSync,
-    externalRates: externalRates,
     aiOptimizations: value
         ? {...aiOptimizations, flag}
         : aiOptimizations.where((item) => item != flag).toSet(),
@@ -90,26 +80,17 @@ class FeatureFlags {
   bool isEnabled(AppFeatureFlag flag) => switch (flag) {
     AppFeatureFlag.onlineAi => onlineAi,
     AppFeatureFlag.cloudSync => cloudSync,
-    AppFeatureFlag.externalRates => externalRates,
   };
 
   FeatureFlags _with(AppFeatureFlag flag, bool value) => switch (flag) {
     AppFeatureFlag.onlineAi => FeatureFlags(
       onlineAi: value,
       cloudSync: cloudSync,
-      externalRates: externalRates,
       aiOptimizations: aiOptimizations,
     ),
     AppFeatureFlag.cloudSync => FeatureFlags(
       onlineAi: onlineAi,
       cloudSync: value,
-      externalRates: externalRates,
-      aiOptimizations: aiOptimizations,
-    ),
-    AppFeatureFlag.externalRates => FeatureFlags(
-      onlineAi: onlineAi,
-      cloudSync: cloudSync,
-      externalRates: value,
       aiOptimizations: aiOptimizations,
     ),
   };

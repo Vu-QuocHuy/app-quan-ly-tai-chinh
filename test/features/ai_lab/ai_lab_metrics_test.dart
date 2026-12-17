@@ -109,7 +109,7 @@ void main() {
       });
     });
 
-    test('flags luôn đủ 6 khóa; flagSet sắp xếp; enabledCount khớp', () {
+    test('flags luôn đủ 4 khóa; flagSet sắp xếp; enabledCount khớp', () {
       final m = _build(
         profile: AiFlagProfileKind.custom,
         flags: {
@@ -162,7 +162,6 @@ void main() {
             route: AiLabRoute.fallback,
             llmCalls: 1,
             durationMs: 900,
-            provider: 'gemini',
           ),
         ],
         calls: const [
@@ -170,26 +169,19 @@ void main() {
             action: 'chat',
             durationMs: 2100,
             llmCalls: 1,
-            provider: '9router',
+            provider: 'gemini',
             inputTokens: 900,
             outputTokens: 120,
           ),
         ],
       );
       expect(m['turns'], [
-        {
-          'messageId': 'a',
-          'route': 'local',
-          'llmCalls': 0,
-          'durationMs': 40,
-          'provider': null,
-        },
+        {'messageId': 'a', 'route': 'local', 'llmCalls': 0, 'durationMs': 40},
         {
           'messageId': 'b',
           'route': 'fallback',
           'llmCalls': 1,
           'durationMs': 900,
-          'provider': 'gemini',
         },
       ]);
       expect(m['calls'], [
@@ -197,8 +189,7 @@ void main() {
           'action': 'chat',
           'durationMs': 2100,
           'llmCalls': 1,
-          'provider': '9router',
-          'failover': false,
+          'provider': 'gemini',
           'inputTokens': 900,
           'outputTokens': 120,
           'thinkingTokens': null,
@@ -228,34 +219,40 @@ void main() {
       expect(clock.timers, isEmpty);
     });
 
-    test('yêu cầu dồn dập trong 250 ms cho đúng một lần chạy cuối (trailing)', () {
-      throttle.request();
-      clock.advance(10);
-      for (var i = 0; i < 20; i++) {
-        throttle.request();
-      }
-      expect(runTimes, [0]);
-      expect(clock.timers, hasLength(1));
-      expect(clock.timers.single.delay, const Duration(milliseconds: 240));
-      clock.advance(240);
-      expect(runTimes, [0, 250]);
-      expect(throttle.hasPending, isFalse);
-    });
-
-    test('yêu cầu liên tục mỗi 10 ms trong 2 s: tối đa 4 lần/giây, có lần cuối', () {
-      for (var t = 0; t < 2000; t += 10) {
+    test(
+      'yêu cầu dồn dập trong 250 ms cho đúng một lần chạy cuối (trailing)',
+      () {
         throttle.request();
         clock.advance(10);
-      }
-      // Đúng 250 ms giữa hai lần chạy liên tiếp = 4 lần/giây.
-      expect(runTimes.first, 0);
-      for (var i = 1; i < runTimes.length; i++) {
-        expect(runTimes[i] - runTimes[i - 1], 250);
-      }
-      // Yêu cầu cuối (t = 1990) được giao bằng lần chạy cuối ở t = 2000.
-      expect(runTimes.last, 2000);
-      expect(throttle.hasPending, isFalse);
-    });
+        for (var i = 0; i < 20; i++) {
+          throttle.request();
+        }
+        expect(runTimes, [0]);
+        expect(clock.timers, hasLength(1));
+        expect(clock.timers.single.delay, const Duration(milliseconds: 240));
+        clock.advance(240);
+        expect(runTimes, [0, 250]);
+        expect(throttle.hasPending, isFalse);
+      },
+    );
+
+    test(
+      'yêu cầu liên tục mỗi 10 ms trong 2 s: tối đa 4 lần/giây, có lần cuối',
+      () {
+        for (var t = 0; t < 2000; t += 10) {
+          throttle.request();
+          clock.advance(10);
+        }
+        // Đúng 250 ms giữa hai lần chạy liên tiếp = 4 lần/giây.
+        expect(runTimes.first, 0);
+        for (var i = 1; i < runTimes.length; i++) {
+          expect(runTimes[i] - runTimes[i - 1], 250);
+        }
+        // Yêu cầu cuối (t = 1990) được giao bằng lần chạy cuối ở t = 2000.
+        expect(runTimes.last, 2000);
+        expect(throttle.hasPending, isFalse);
+      },
+    );
 
     test('sau khoảng yên lặng 250 ms lại chạy ngay', () {
       throttle.request();

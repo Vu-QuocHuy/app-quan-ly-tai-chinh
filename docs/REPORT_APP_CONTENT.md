@@ -46,7 +46,7 @@ Từ những vấn đề đó, đề tài hướng đến một công cụ ghi c
 
 Đối tượng hướng tới là cá nhân muốn ghi lại các khoản thu chi và theo dõi ngân sách; nhóm nhỏ có thể dùng chức năng chia khoản chi nếu cấu hình cloud đã được triển khai. Báo cáo tập trung vào ứng dụng Flutter chạy trên Android. Các module iOS/web trong repository không phải trọng tâm đánh giá.
 
-Luồng ảnh hóa đơn gọi backend AI và cần Internet; ứng dụng không chạy mô hình OCR nghiên cứu `ml/receipt_ocr` trên điện thoại. Sau khi người dùng đăng nhập và phiên được lưu, một số thao tác dữ liệu local có thể tiếp tục khi offline. Đồng bộ, đăng nhập lần đầu và xử lý ảnh qua AI phụ thuộc dịch vụ mạng. VietQR chỉ giúp đọc thông tin và mở ngân hàng; app không tự xác minh tiền đã chuyển.
+Ảnh hóa đơn được OCR bằng model ONNX trên thiết bị Android, không cần Internet và không gửi ảnh tới backend. Sau khi người dùng đăng nhập và phiên được lưu, một số thao tác dữ liệu local có thể tiếp tục khi offline. Đồng bộ và đăng nhập lần đầu phụ thuộc mạng. VietQR chỉ giúp đọc thông tin và mở ngân hàng; app không tự xác minh tiền đã chuyển.
 
 ## 1.2. Yêu cầu ứng dụng
 
@@ -70,7 +70,7 @@ Luồng ảnh hóa đơn gọi backend AI và cần Internet; ứng dụng khôn
 | --- | --- | --- |
 | Bảo mật | Phiên Supabase xác thực yêu cầu; dữ liệu cloud giới hạn theo người dùng bằng RLS; API key AI lưu ở backend. | Cần kiểm tra cấu hình thật của môi trường demo; không ghi secret hoặc dữ liệu cá nhân vào báo cáo. |
 | Toàn vẹn dữ liệu | Tiền lưu dạng số nguyên; đầu vào được kiểm tra; giao dịch có trạng thái và revision; dữ liệu cloud tải vào local không tạo vòng lặp outbox. | AI có thể đọc sai; người dùng phải kiểm tra trước khi xác nhận. |
-| Khả năng dùng khi offline | Sau khi phiên được thiết lập, các chức năng đọc/ghi local vẫn hoạt động và dữ liệu chờ được giữ trong outbox. | Đăng nhập lần đầu, OCR ảnh và đồng bộ cloud cần mạng. |
+| Khả năng dùng khi offline | Sau khi phiên được thiết lập, các chức năng đọc/ghi local và OCR ảnh trên Android vẫn hoạt động; dữ liệu chờ được giữ trong outbox. | Đăng nhập lần đầu và đồng bộ cloud cần mạng. |
 | Khả năng phục hồi | Lỗi đồng bộ được giữ để thử lại; xung đột hóa đơn được lưu để người dùng chọn bản cần giữ. | Tác vụ nền phụ thuộc chính sách tiết kiệm pin của Android. |
 | Khả năng sử dụng | Giao diện tiếng Việt, tìm kiếm/lọc giao dịch, tổng quan theo tháng và bước review dữ liệu AI. | Đánh giá mức dễ sử dụng cần có kiểm thử người dùng; không suy ra chỉ từ việc ứng dụng chạy. |
 | Hiệu năng | Truy vấn local, danh sách cuộn và phân trang; giới hạn kích thước ảnh đầu vào. | Chỉ ghi số đo thời gian hoặc tải khi nhóm đã đo trên thiết bị xác định. |
@@ -86,14 +86,14 @@ Luồng ảnh hóa đơn gọi backend AI và cần Internet; ứng dụng khôn
 | Drift, SQLite | Lưu dữ liệu local, truy vấn giao dịch và hàng đợi đồng bộ. |
 | Supabase Auth, PostgreSQL, RLS, Storage | Phiên người dùng, dữ liệu cloud và tệp riêng tư. |
 | Supabase Edge Functions (TypeScript/Deno) | Cổng gọi AI và xử lý các yêu cầu phía server. |
-| Gemini/Groq VLM | Trích xuất dữ liệu ảnh hóa đơn theo cấu hình backend; **[Cần xác minh provider/model của bản demo]**. |
+| ONNX Runtime trên Android | OCR ảnh hóa đơn bằng detector `PP-OCRv6_tiny_det` và recognizer `VieSVTR` INT8. |
 | fl_chart, mobile_scanner | Biểu đồ và quét mã QR. |
 
-Backend của dự án là Supabase Edge Functions, **không phải Spring Boot**. Không dùng Kotlin làm ngôn ngữ triển khai phần lớn ứng dụng. Pipeline nghiên cứu `ml/receipt_ocr` là thử nghiệm độc lập; app hiện gửi ảnh tới VLM qua backend, không chạy mô hình OCR riêng này trên thiết bị.
+Backend của dự án là Supabase Edge Functions, **không phải Spring Boot**. Không dùng Kotlin làm ngôn ngữ triển khai phần lớn ứng dụng. OCR ảnh chạy bằng model ONNX riêng trên Android; Edge Function chỉ làm proxy cho chatbot Gemini và bản nháp giao dịch.
 
 Flutter và Dart tạo giao diện Android dùng chung với các nền tảng Flutter khác. Material 3 cung cấp thành phần giao diện và chủ đề. Riverpod cấp dữ liệu/trạng thái cho màn hình; GoRouter tổ chức tab, route chi tiết và chuyển người dùng chưa xác thực tới trang tài khoản.
 
-Drift ánh xạ các bảng SQLite thành kiểu dữ liệu Dart và quản lý thao tác cơ sở dữ liệu. Supabase Auth quản lý phiên; PostgreSQL lưu dữ liệu cloud; RLS kiểm soát hàng dữ liệu mà tài khoản được phép xem. Edge Function làm lớp trung gian gọi mô hình VLM để khóa API không được nhúng vào APK. Gemini hoặc Groq được chọn bởi cấu hình của backend, vì vậy nhóm cần ghi đúng provider/model được sử dụng khi chạy thử.
+Drift ánh xạ các bảng SQLite thành kiểu dữ liệu Dart và quản lý thao tác cơ sở dữ liệu. Supabase Auth quản lý phiên; PostgreSQL lưu dữ liệu cloud; RLS kiểm soát hàng dữ liệu mà tài khoản được phép xem. Edge Function giữ Gemini API key phía server và proxy các yêu cầu chatbot; OCR ảnh chạy local trên Android.
 
 # Chương 2. Phân tích và thiết kế hệ thống
 
@@ -112,14 +112,14 @@ Biểu đồ use case tổng quát và biểu đồ phân rã luồng hóa đơn
 ### Đặc tả use case nhập ảnh hóa đơn
 
 - **Tiền điều kiện:** người dùng đã đăng nhập; kết nối và backend AI sẵn sàng; ảnh thỏa giới hạn đầu vào.
-- **Luồng chính:** người dùng chọn/chụp ảnh; ứng dụng gửi ảnh tới backend; nhận kết quả cấu trúc; phân loại, kiểm tra trùng; hiển thị màn hình review; người dùng sửa nếu cần và xác nhận; repository lưu local.
+- **Luồng chính:** người dùng chụp/chọn ảnh; model ONNX trên Android trích xuất dữ liệu local; ứng dụng phân loại, kiểm tra trùng; hiển thị màn hình review; người dùng sửa nếu cần và xác nhận; repository lưu local.
 - **Luồng thay thế:** nếu ảnh không hợp lệ, backend lỗi hoặc kết quả không đạt kiểm tra, ứng dụng hiển thị lỗi và không lưu một hóa đơn đã xác nhận. Người dùng có thể thử lại hoặc nhập thủ công.
 - **Hậu điều kiện:** hóa đơn được xác nhận lưu trong SQLite; thay đổi chờ đồng bộ qua outbox khi có mạng.
 
 ## 2.2. Biểu đồ tuần tự
 
 1. **Đăng nhập:** Người dùng → Flutter → Supabase Auth → phiên lưu trên máy → GoRouter mở tab chính.
-2. **Đọc hóa đơn:** Người dùng → Flutter → Edge Function `ai-api` → VLM → kết quả có cấu trúc → màn hình review → Drift/SQLite → outbox. Luồng nhập ảnh đang nối với giao diện gọi action `extract` trực tiếp; mã job bất đồng bộ `extract_submit/status/cancel/retry` là đường khác.
+2. **Đọc hóa đơn:** Người dùng → Flutter/Android → ONNX OCR trên thiết bị → kết quả có cấu trúc → màn hình review → Drift/SQLite → outbox.
 3. **Đồng bộ:** Thao tác local → Drift/outbox → bộ đồng bộ đẩy thay đổi → PostgreSQL/RLS → tải delta theo cursor → cập nhật local. Nếu phát sinh xung đột cùng revision, app giữ thông tin để người dùng chọn bản cần giữ.
 4. **QR:** Camera → parser VietQR → màn hình xác nhận → app ngân hàng → người dùng quay lại và chọn kết quả → lịch sử QR.
 
@@ -147,7 +147,7 @@ Repository đọc/ghi SQLite để màn hình có thể dùng dữ liệu local.
 
 ### 3.1.1.1. Kiến trúc backend
 
-Backend dựa trên Supabase. Auth cấp phiên; PostgreSQL lưu dữ liệu; RLS giới hạn dữ liệu theo người dùng/thành viên nhóm; Edge Function `ai-api` kiểm tra yêu cầu và gọi provider VLM theo cấu hình. Ứng dụng gửi access token cùng yêu cầu, còn khóa nhà cung cấp AI được giữ trong Supabase Secrets. Vì cấu hình backend có thể khác giữa môi trường, báo cáo cần ghi provider/model thực tế và ngày kiểm tra, không suy luận từ giá trị mặc định trong mã nguồn.
+Backend dựa trên Supabase. Auth cấp phiên; PostgreSQL lưu dữ liệu; RLS giới hạn dữ liệu theo người dùng/thành viên nhóm; Edge Function `ai-api` kiểm tra yêu cầu chatbot và gọi Gemini. Ứng dụng gửi access token cùng yêu cầu, còn Gemini API key được giữ trong Supabase Secrets. OCR hóa đơn chạy local bằng ONNX trên Android.
 
 ### 3.1.2. Môi trường phát triển
 
@@ -209,7 +209,6 @@ Chỉ giữ tài liệu được trích dẫn thực sự và ghi ngày truy c�
 6. Supabase, *Edge Functions*, https://supabase.com/docs/guides/functions
 7. PostgreSQL Global Development Group, *PostgreSQL documentation*, https://www.postgresql.org/docs/
 8. Google AI for Developers, *Gemini API documentation*, https://ai.google.dev/gemini-api/docs — giữ nếu môi trường demo dùng Gemini.
-9. Groq, *Vision documentation*, https://console.groq.com/docs/vision — giữ nếu môi trường demo dùng Groq.
 10. Android Developers, *Android documentation*, https://developer.android.com/docs — dùng cho phần host/tích hợp Android nếu có viện dẫn.
 
 ## Việc cần điền trước khi chuyển sang DOCX

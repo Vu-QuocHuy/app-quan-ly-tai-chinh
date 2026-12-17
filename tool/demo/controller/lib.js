@@ -21,8 +21,6 @@
     { key: 'ai.chat.local_router',      group: 'Chat',        name: 'Trả lời câu tra cứu trên máy',     where: 'máy' },
     { key: 'ai.chat.merge_calls',       group: 'Chat',        name: 'Gộp lượt gọi chat',                where: 'máy' },
     { key: 'ai.chat.prompt_v2',         group: 'Chat',        name: 'Prompt chat rút gọn',              where: 'server' },
-    { key: 'ai.classify.local',         group: 'Chat',        name: 'Phân loại cửa hàng trên máy',      where: 'máy' },
-    { key: 'ai.router.failover',        group: 'Nền tảng',    name: 'Dự phòng 9Router → Gemini',        where: 'server' },
     { key: 'ai.telemetry.upload',       group: 'Nền tảng',    name: 'Gửi telemetry lên server',         where: 'máy' }
   ];
   var FLAG_KEYS = FLAGS.map(function (f) { return f.key; });
@@ -43,8 +41,8 @@
       'flagSet', 'flags', 'serverFlagSet', 'totals', 'lastExtract', 'turns', 'calls'],
     totals: ['llmCalls', 'tokens', 'savedLlmCalls', 'costUsd', 'savedUsd', 'savedOcrCalls'],
     lastExtract: ['inputTokens', 'thinkingTokens', 'outputTokens', 'durationMs', 'provider'],
-    turn: ['messageId', 'route', 'llmCalls', 'durationMs', 'provider'],
-    call: ['action', 'durationMs', 'llmCalls', 'provider', 'failover',
+    turn: ['messageId', 'route', 'llmCalls', 'durationMs'],
+    call: ['action', 'durationMs', 'llmCalls', 'provider',
       'inputTokens', 'outputTokens', 'thinkingTokens']
   };
   var MAX_TURNS = 20;
@@ -69,8 +67,7 @@
       messageId: str(t.messageId),
       route: str(t.route),
       llmCalls: num(t.llmCalls),
-      durationMs: num(t.durationMs),
-      provider: str(t.provider)
+      durationMs: num(t.durationMs)
     };
   }
 
@@ -81,7 +78,6 @@
       durationMs: num(c.durationMs),
       llmCalls: num(c.llmCalls),
       provider: str(c.provider),
-      failover: c.failover === true,
       inputTokens: num(c.inputTokens),
       outputTokens: num(c.outputTokens),
       thinkingTokens: num(c.thinkingTokens)
@@ -290,10 +286,9 @@
   var ROUTES = {
     local:    { label: 'Trên máy', short: 'M', color: 'var(--route-local)' },
     cloud:    { label: 'Đám mây',  short: 'C', color: 'var(--route-cloud)' },
-    fallback: { label: 'Dự phòng', short: 'D', color: 'var(--route-fallback)' },
-    degraded: { label: 'Suy giảm', short: 'G', color: 'var(--route-degraded)' }
+    fallback: { label: 'Dự phòng', short: 'D', color: 'var(--route-fallback)' }
   };
-  var ROUTE_ORDER = ['local', 'cloud', 'fallback', 'degraded'];
+  var ROUTE_ORDER = ['local', 'cloud', 'fallback'];
 
   function routeLabel(route) {
     return ROUTES[route] ? ROUTES[route].label : (typeof route === 'string' && route ? route : DASH);

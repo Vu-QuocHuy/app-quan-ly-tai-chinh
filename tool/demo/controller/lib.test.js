@@ -12,17 +12,17 @@ function sample(over) {
     enabledCount: 0, flagSet: 'none', flags: allFlags(false), serverFlagSet: 'none',
     totals: { llmCalls: 12, tokens: 18450, savedLlmCalls: 9, costUsd: 0.5, savedUsd: 0.1, savedOcrCalls: 1 },
     lastExtract: { inputTokens: 2094, thinkingTokens: 0, outputTokens: 191, durationMs: 7022, provider: 'gemini' },
-    turns: [{ messageId: 'a', route: 'local', llmCalls: 0, durationMs: 40, provider: null }],
-    calls: [{ action: 'chat', durationMs: 2100, llmCalls: 1, provider: '9router', failover: false,
+    turns: [{ messageId: 'a', route: 'local', llmCalls: 0, durationMs: 40 }],
+    calls: [{ action: 'chat', durationMs: 2100, llmCalls: 1, provider: 'gemini',
       inputTokens: 900, outputTokens: 120, thinkingTokens: null }]
   }, over || {});
 }
 
-test('flag table has the 6 protocol flags in order', () => {
-  assert.equal(L.FLAGS.length, 6);
+test('flag table has the 4 protocol flags in order', () => {
+  assert.equal(L.FLAGS.length, 4);
   assert.equal(L.FLAGS[0].key, 'ai.chat.local_router');
-  assert.equal(L.FLAGS[5].key, 'ai.telemetry.upload');
-  assert.equal(new Set(L.FLAG_KEYS).size, 6);
+  assert.equal(L.FLAGS[3].key, 'ai.telemetry.upload');
+  assert.equal(new Set(L.FLAG_KEYS).size, 4);
 });
 
 test('normalizeMetrics keeps a valid message intact', () => {
@@ -31,9 +31,9 @@ test('normalizeMetrics keeps a valid message intact', () => {
   assert.equal(m.totals.tokens, 18450);
   assert.equal(m.lastExtract.inputTokens, 2094);
   assert.equal(m.turns[0].route, 'local');
-  assert.equal(m.calls[0].provider, '9router');
+  assert.equal(m.calls[0].provider, 'gemini');
   assert.equal(m.calls[0].thinkingTokens, null);
-  assert.equal(Object.keys(m.flags).length, 6);
+  assert.equal(Object.keys(m.flags).length, 4);
 });
 
 test('normalizeMetrics never throws and returns null for non-objects', () => {
@@ -61,7 +61,7 @@ test('normalizeMetrics turns wrong types into nulls and defaults', () => {
   assert.deepEqual(m.calls, []);
 });
 
-test('normalizeMetrics rejects NaN/Infinity and bad list entries', () => {
+test('normalizeMetrics rejects NaN/Infinity and ignores legacy failover fields', () => {
   const m = L.normalizeMetrics(sample({
     totals: { llmCalls: NaN, tokens: Infinity, costUsd: '1' },
     turns: [null, 5, { route: 3, durationMs: 'x' }],
@@ -73,7 +73,7 @@ test('normalizeMetrics rejects NaN/Infinity and bad list entries', () => {
   assert.equal(m.turns.length, 3);
   assert.equal(m.turns[2].route, null);
   assert.equal(m.turns[2].durationMs, null);
-  assert.equal(m.calls[0].failover, false);
+  assert.equal('failover' in m.calls[0], false);
   assert.equal(m.calls[0].durationMs, null);
 });
 
@@ -93,7 +93,7 @@ test('normalizeMetrics truncates huge strings and derives enabledCount', () => {
     enabledCount: undefined, flags: allFlags(true), launchProfile: 'x'.repeat(5000),
   }));
   assert.equal(m.launchProfile.length, 200);
-  assert.equal(m.enabledCount, 6);
+  assert.equal(m.enabledCount, 4);
 });
 
 test('isMetricsMessage / paneFromOrigin', () => {
@@ -112,8 +112,8 @@ test('isMetricsMessage / paneFromOrigin', () => {
 test('profileLabel', () => {
   const n = (o) => L.normalizeMetrics(sample(o));
   assert.equal(L.profileLabel(n({ profile: 'b0' })), 'B0 – GỐC');
-  assert.equal(L.profileLabel(n({ profile: 'b1', enabledCount: 6 })), 'B1 – TỐI ƯU');
-  assert.equal(L.profileLabel(n({ profile: 'custom', enabledCount: 4 })), 'TÙY CHỈNH 4/6');
+  assert.equal(L.profileLabel(n({ profile: 'b1', enabledCount: 4 })), 'B1 – TỐI ƯU');
+  assert.equal(L.profileLabel(n({ profile: 'custom', enabledCount: 3 })), 'TÙY CHỈNH 3/4');
   assert.equal(L.profileLabel(n({ profile: 'server' })), 'SERVER');
   assert.equal(L.profileLabel(null), 'CHƯA CÓ DỮ LIỆU');
   assert.equal(L.profileTone(n({ profile: 'custom' })), 'custom');
@@ -123,8 +123,8 @@ test('profileLabel', () => {
 test('profileLabel falls back to enabledCount when profile is unknown', () => {
   const n = (o) => L.normalizeMetrics(sample(Object.assign({ profile: 'zzz' }, o)));
   assert.equal(L.profileLabel(n({ enabledCount: 0 })), 'B0 – GỐC');
-  assert.equal(L.profileLabel(n({ enabledCount: 6 })), 'B1 – TỐI ƯU');
-  assert.equal(L.profileLabel(n({ enabledCount: 5 })), 'TÙY CHỈNH 5/6');
+  assert.equal(L.profileLabel(n({ enabledCount: 4 })), 'B1 – TỐI ƯU');
+  assert.equal(L.profileLabel(n({ enabledCount: 3 })), 'TÙY CHỈNH 3/4');
 });
 
 test('flagMismatch', () => {
@@ -145,7 +145,7 @@ test('flagsDiff lists only keys known on both sides and different', () => {
   const f = allFlags(true);
   f['ai.chat.merge_calls'] = false;
   const b = L.normalizeMetrics(sample({ flags: f }));
-  assert.equal(L.flagsDiff(a, b).length, 5);
+  assert.equal(L.flagsDiff(a, b).length, 3);
   assert.ok(!L.flagsDiff(a, b).includes('ai.chat.merge_calls'));
   assert.deepEqual(L.flagsDiff(a, null), []);
   const unknown = L.normalizeMetrics({ flags: {} });
@@ -219,12 +219,11 @@ test('routeLabel / routeColor', () => {
   assert.equal(L.routeLabel('local'), 'Trên máy');
   assert.equal(L.routeLabel('cloud'), 'Đám mây');
   assert.equal(L.routeLabel('fallback'), 'Dự phòng');
-  assert.equal(L.routeLabel('degraded'), 'Suy giảm');
   assert.equal(L.routeLabel('weird'), 'weird');
   assert.equal(L.routeLabel(null), '—');
   assert.equal(L.routeColor('local'), 'var(--route-local)');
   assert.equal(L.routeColor('nope'), 'var(--route-other)');
-  assert.equal(new Set(L.ROUTE_ORDER.map(L.routeShort)).size, 4);
+  assert.equal(new Set(L.ROUTE_ORDER.map(L.routeShort)).size, 3);
 });
 
 test('sumTokens and ageLabel', () => {

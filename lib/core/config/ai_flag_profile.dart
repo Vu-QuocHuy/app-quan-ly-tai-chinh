@@ -90,19 +90,18 @@ final class AiFlagProfile {
   }
 
   /// Replaces the AI optimisation flags of [fromServer]; the product flags
-  /// (`online_ai`, `cloud_sync`, `external_rates`) always stay as served.
+  /// (`online_ai`, `cloud_sync`) always stay as served.
   FeatureFlags apply(FeatureFlags fromServer) {
     final enabled = _enabled;
     if (enabled == null) return fromServer;
     return FeatureFlags(
       onlineAi: fromServer.onlineAi,
       cloudSync: fromServer.cloudSync,
-      externalRates: fromServer.externalRates,
       aiOptimizations: Set.unmodifiable(enabled),
     );
   }
 
-  /// Value of the `x-finmi-flags` header: `key=1,key=0,...` for all 6 flags,
+  /// Value of the `x-finmi-flags` header: `key=1,key=0,...` for all 4 flags,
   /// or `null` for the server profile.
   String? get headerValue {
     final enabled = _enabled;

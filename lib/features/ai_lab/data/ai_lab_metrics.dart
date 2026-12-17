@@ -50,7 +50,6 @@ Map<String, Object?> buildAiLabMetrics({
           'route': turn.route.name,
           'llmCalls': turn.llmCalls,
           'durationMs': turn.durationMs,
-          'provider': turn.provider,
         },
     ],
     'calls': [
@@ -60,7 +59,6 @@ Map<String, Object?> buildAiLabMetrics({
           'durationMs': call.durationMs,
           'llmCalls': call.llmCalls,
           'provider': call.provider,
-          'failover': call.failover,
           'inputTokens': call.inputTokens,
           'outputTokens': call.outputTokens,
           'thinkingTokens': call.thinkingTokens,
@@ -99,7 +97,9 @@ class AiLabThrottle {
   void request() {
     if (_disposed || _pending != null) return;
     final last = _last;
-    final wait = last == null ? Duration.zero : interval - _now().difference(last);
+    final wait = last == null
+        ? Duration.zero
+        : interval - _now().difference(last);
     if (wait <= Duration.zero) {
       _fire();
     } else {

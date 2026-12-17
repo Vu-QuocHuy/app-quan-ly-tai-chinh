@@ -18,15 +18,7 @@ const aiLabPresetQuestions = [
 const aiLabReceiptNormalAsset = 'assets/ai_lab/receipt_normal.png';
 const aiLabReceiptRepeatAsset = 'assets/ai_lab/receipt_repeat.png';
 
-const _noFault = 'none';
-const _faultOptions = <(String, String?)>[
-  ('Không', null),
-  ('429', '429'),
-  ('500', '500'),
-  ('timeout', 'timeout'),
-];
-
-/// Bảng điều khiển AI Lab (chỉ debug): câu hỏi mẫu, lỗi giả lập, hóa đơn mẫu,
+/// Bảng điều khiển AI Lab (chỉ debug): câu hỏi mẫu, hóa đơn mẫu,
 /// reset và bộ chạy 40 câu. Mọi thao tác đi qua [aiLabActionsProvider] nên test
 /// có thể thay bằng bản giả.
 class AiLabControlPanel extends ConsumerWidget {
@@ -52,40 +44,6 @@ class AiLabControlPanel extends ConsumerWidget {
               child: Text(question, textAlign: TextAlign.center),
             ),
           ),
-        const SizedBox(height: AppSpacing.sm),
-        ListenableBuilder(
-          listenable: AiLabStore.instance,
-          builder: (context, _) {
-            final store = AiLabStore.instance;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Lỗi giả lập', style: labelStyle),
-                RadioGroup<String>(
-                  groupValue: store.fault ?? _noFault,
-                  onChanged: (value) {
-                    if (value == null) return;
-                    actions.setFault(value == _noFault ? null : value);
-                  },
-                  child: Column(
-                    children: [
-                      for (final (label, fault) in _faultOptions)
-                        RadioListTile<String>(
-                          key: ValueKey('ai-lab-fault-${fault ?? _noFault}'),
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(label),
-                          value: fault ?? _noFault,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
         const SizedBox(height: AppSpacing.sm),
         Text('Hóa đơn mẫu', style: labelStyle),
         const SizedBox(height: AppSpacing.xs),

@@ -24,9 +24,6 @@ class _FakeActions implements AiLabActions {
       calls.add('import:$assetPath');
 
   @override
-  void setFault(String? fault) => calls.add('fault:$fault');
-
-  @override
   void setFlags(Object spec) => calls.add('flags:$spec');
 
   @override
@@ -55,20 +52,6 @@ void main() {
       );
     });
 
-    test('fault: 429, 500, timeout và null', () {
-      for (final f in ['429', '500', 'timeout']) {
-        expect(parseAiLabMessage(_msg('fault', f), _origin), AiLabFault(f));
-      }
-      expect(
-        parseAiLabMessage({'ailab': 1, 'cmd': 'fault', 'value': null}, _origin),
-        const AiLabFault(null),
-      );
-      expect(
-        parseAiLabMessage({'ailab': 1, 'cmd': 'fault'}, _origin),
-        const AiLabFault(null),
-      );
-    });
-
     test('importAsset', () {
       expect(
         parseAiLabMessage(
@@ -87,13 +70,16 @@ void main() {
       );
     });
 
-    test('origin 127.0.0.1:8090 và Map<dynamic,dynamic> (từ JS) được chấp nhận', () {
-      final data = <dynamic, dynamic>{'ailab': 1.0, 'cmd': 'reset'};
-      expect(
-        parseAiLabMessage(data, 'http://127.0.0.1:8090'),
-        const AiLabReset(),
-      );
-    });
+    test(
+      'origin 127.0.0.1:8090 và Map<dynamic,dynamic> (từ JS) được chấp nhận',
+      () {
+        final data = <dynamic, dynamic>{'ailab': 1.0, 'cmd': 'reset'};
+        expect(
+          parseAiLabMessage(data, 'http://127.0.0.1:8090'),
+          const AiLabReset(),
+        );
+      },
+    );
   });
 
   group('parseAiLabMessage - bị từ chối', () {
@@ -173,16 +159,6 @@ void main() {
       expect(parseAiLabMessage(_msg('ask', 'a' * 501), _origin), isNull);
     });
 
-    test('fault: giá trị không thuộc danh sách', () {
-      for (final f in <Object>['404', '', 'TIMEOUT', 500, true, ['429']]) {
-        expect(
-          parseAiLabMessage(_msg('fault', f), _origin),
-          isNull,
-          reason: '$f',
-        );
-      }
-    });
-
     test('importAsset: path traversal và đường dẫn ngoài assets/ai_lab/', () {
       for (final p in <Object>[
         'assets/ai_lab/../../secret.png',
@@ -226,8 +202,6 @@ void main() {
     test('mỗi lệnh gọi đúng AiLabActions', () async {
       final actions = _FakeActions();
       await runAiLabCommand(actions, const AiLabAsk('xin chào'));
-      await runAiLabCommand(actions, const AiLabFault('429'));
-      await runAiLabCommand(actions, const AiLabFault(null));
       await runAiLabCommand(
         actions,
         const AiLabImportAsset('assets/ai_lab/receipt_normal.png'),
@@ -235,18 +209,13 @@ void main() {
       await runAiLabCommand(actions, const AiLabReset());
       expect(actions.calls, [
         'ask:xin chào',
-        'fault:429',
-        'fault:null',
         'import:assets/ai_lab/receipt_normal.png',
         'reset',
       ]);
     });
 
-    test('parse rồi chạy: tin hợp lệ → action tương ứng', () async {
-      final actions = _FakeActions();
-      final cmd = parseAiLabMessage(_msg('fault', '429'), _origin)!;
-      await runAiLabCommand(actions, cmd);
-      expect(actions.calls, ['fault:429']);
+    test('fault command has been removed', () {
+      expect(parseAiLabMessage(_msg('fault', '429'), _origin), isNull);
     });
   });
 
@@ -264,19 +233,10 @@ void main() {
 
     test('object khóa cờ -> bool, kể cả Map<dynamic,dynamic> từ JS', () {
       final cmd = parseAiLabMessage(
-        _msg('flags', <dynamic, dynamic>{
-          'ai.chat.local_router': true,
-          'ai.router.failover': false,
-        }),
+        _msg('flags', <dynamic, dynamic>{'ai.chat.local_router': true}),
         _origin,
       );
-      expect(
-        cmd,
-        const AiLabFlags({
-          'ai.chat.local_router': true,
-          'ai.router.failover': false,
-        }),
-      );
+      expect(cmd, const AiLabFlags({'ai.chat.local_router': true}));
       final spec = (cmd! as AiLabFlags).spec as Map;
       expect(() => spec['x'] = true, throwsUnsupportedError);
     });
@@ -461,7 +421,7 @@ void main() {
         overrides.setAll(true);
         expect(posted, hasLength(1));
         expect(posted.last['profile'], 'b1');
-        expect(posted.last['enabledCount'], 6);
+        expect(posted.last['enabledCount'], 4);
 
         // Hai thay đổi liền nhau chỉ phát ra một lần ở cuối khoảng 250 ms.
         clock = clock.add(const Duration(milliseconds: 10));

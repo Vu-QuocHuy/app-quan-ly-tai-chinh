@@ -10,7 +10,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _server = FeatureFlags(
   onlineAi: true,
   cloudSync: false,
-  externalRates: false,
   aiOptimizations: {AiOptimizationFlag.chatPromptV2},
 );
 
@@ -57,7 +56,6 @@ void main() {
     expect(AiTelemetry.instance.flagSet, 'ai.chat.local_router');
     // Cờ sản phẩm vẫn lấy từ server.
     expect(flags.cloudSync, isFalse);
-    expect(flags.externalRates, isFalse);
 
     overrides.setAll(true);
     flags = await container.read(featureFlagsProvider.future);

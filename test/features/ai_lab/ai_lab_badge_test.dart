@@ -3,18 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoadon_insight/core/monitoring/ai_lab_store.dart';
 import 'package:hoadon_insight/features/ai_lab/presentation/ai_lab_badge.dart';
 
-AiLabTurn _turn(
-  AiLabRoute route, {
-  int llmCalls = 0,
-  int durationMs = 40,
-  String? provider,
-}) => AiLabTurn(
-  messageId: 'm1',
-  route: route,
-  llmCalls: llmCalls,
-  durationMs: durationMs,
-  provider: provider,
-);
+AiLabTurn _turn(AiLabRoute route, {int llmCalls = 0, int durationMs = 40}) =>
+    AiLabTurn(
+      messageId: 'm1',
+      route: route,
+      llmCalls: llmCalls,
+      durationMs: durationMs,
+    );
 
 void main() {
   group('aiLabBadgeText', () {
@@ -43,22 +38,8 @@ void main() {
       );
     });
 
-    test('failover provider gemini -> "↪ DỰ PHÒNG: Gemini"', () {
-      expect(
-        aiLabBadgeText(_turn(AiLabRoute.fallback, provider: 'gemini')),
-        '↪ DỰ PHÒNG: Gemini',
-      );
-    });
-
-    test('failover không rõ provider -> "↪ DỰ PHÒNG"', () {
-      expect(aiLabBadgeText(_turn(AiLabRoute.fallback)), '↪ DỰ PHÒNG');
-    });
-
-    test('degraded -> "⚠ CỤC BỘ (AI_DEGRADED)"', () {
-      expect(
-        aiLabBadgeText(_turn(AiLabRoute.degraded)),
-        '⚠ CỤC BỘ (AI_DEGRADED)',
-      );
+    test('chat fallback badge is labeled offline', () {
+      expect(aiLabBadgeText(_turn(AiLabRoute.fallback)), '↪ NGOẠI TUYẾN');
     });
   });
 
@@ -67,7 +48,9 @@ void main() {
     tearDown(() => AiLabStore.instance.reset());
 
     Widget host({required bool enabled}) => MaterialApp(
-      home: Scaffold(body: AiLabBadge(messageId: 'm1', enabled: enabled)),
+      home: Scaffold(
+        body: AiLabBadge(messageId: 'm1', enabled: enabled),
+      ),
     );
 
     testWidgets('AiLab bật và có turn -> hiện huy hiệu', (tester) async {
@@ -87,10 +70,6 @@ void main() {
     ) async {
       await tester.pumpWidget(host(enabled: true));
       expect(find.byType(Text), findsNothing);
-
-      AiLabStore.instance.recordTurn(_turn(AiLabRoute.degraded));
-      await tester.pump();
-      expect(find.text('⚠ CỤC BỘ (AI_DEGRADED)'), findsOneWidget);
     });
   });
 }

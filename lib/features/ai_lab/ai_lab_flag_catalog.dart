@@ -1,6 +1,6 @@
 import '../../core/config/feature_flags.dart';
 
-/// Nhóm hiển thị của 6 cờ tối ưu (docs/ai-optimization/ailab-protocol.md §4).
+/// Nhóm hiển thị của 4 cờ tối ưu (docs/ai-optimization/ailab-protocol.md §4).
 enum AiLabFlagGroup {
   chat('Chat'),
   platform('Nền tảng');
@@ -44,18 +44,6 @@ const aiLabFlagCatalog = <AiLabFlagInfo>[
     AiOptimizationFlag.chatPromptV2,
     AiLabFlagGroup.chat,
     'Prompt chat rút gọn',
-    server: true,
-  ),
-  AiLabFlagInfo(
-    AiOptimizationFlag.classifyLocal,
-    AiLabFlagGroup.chat,
-    'Phân loại cửa hàng trên máy',
-    server: false,
-  ),
-  AiLabFlagInfo(
-    AiOptimizationFlag.routerFailover,
-    AiLabFlagGroup.platform,
-    'Dự phòng 9Router → Gemini',
     server: true,
   ),
   AiLabFlagInfo(

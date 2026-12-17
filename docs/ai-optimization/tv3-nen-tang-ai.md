@@ -1,5 +1,7 @@
 # TV3 – Nền tảng AI: đo token, feature flags, bảo mật 9Router, failover
 
+> **Tài liệu lưu trữ, đã lỗi thời:** nhánh Gemini-only hiện không còn 9Router, failover, fault injection hay các cờ `ai.extract.*`, `ai.classify.local`, `ai.router.failover` được mô tả ở đây. Không chạy các lệnh cấu hình secret trong tài liệu này; xem README hiện tại để biết cấu hình đang dùng.
+
 Bàn giao ngày 2026-11-12. Tài liệu này mô tả những gì đã làm cho các mã N1–N5, cách TV1/TV2 dùng chúng, và cách TV4 lấy số liệu B0/B1.
 
 ## 1. Tóm tắt thay đổi

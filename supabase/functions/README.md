@@ -1,12 +1,12 @@
 # Supabase Edge Functions
 
-`ai-api` là backend AI tối giản của Quản lý Tài chính. Function nhận các action:
+`ai-api` chỉ cung cấp chatbot online và tạo bản nháp giao dịch. Chatbot dùng
+Gemini; OCR hóa đơn, phân loại merchant và nhận dạng giọng nói chạy local, không
+gửi ảnh hoặc âm thanh lên API. Các action được hỗ trợ:
 
-- `chat`: model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`) trả lời câu hỏi từ facts được whitelist.
+- `chat`: Gemini trả lời câu hỏi từ facts được whitelist.
+- `assistant_command`: Gemini trích xuất lệnh trợ lý cho các thao tác được hỗ trợ.
 - `draft_transaction`: trích xuất bản nháp thu/chi từ tin nhắn; không ghi dữ liệu cho tới khi người dùng xác nhận trong app.
-- `transcribe`: chuyển WAV tiếng Việt thành văn bản qua 9router STT.
-- `extract`: chỉ nhận `text` (OCR text của PDF/văn bản) và trả hóa đơn có cấu trúc qua Gemini `gemini-3.6-flash`. Request có `imageBase64`/`mimeType` bị từ chối `400 IMAGE_OCR_REMOVED`.
-- `classify`: phân loại merchant bằng bộ rule nhẹ.
 
 Ảnh hóa đơn chỉ được đọc bằng model ONNX trên thiết bị; backend không còn nhận
 hay lưu ảnh hóa đơn. Các action job `extract_submit`, `extract_status`,
@@ -28,7 +28,7 @@ không ảnh hưởng nếu migration dọn dẹp sau này xóa bảng/RPC tươ
 `health` là endpoint GET/HEAD công khai, chỉ trả trạng thái sống tối giản và
 không kiểm tra hay tiết lộ secret. Khi đặt `HEALTHCHECK_SECRET` tối thiểu 32 ký
 tự, thêm `?check=readiness` cùng header `X-Health-Secret` để kiểm tra migration
-metrics, cấu hình 9router (key và HTTPS URL), worker secret và Supabase anon
+metrics, cấu hình Gemini, worker secret và Supabase anon
 key; readiness cũng kiểm tra sync metrics, feature flags, cost budget/usage, hai
 private Storage bucket (`receipt-images`, `invoice-backups`) và telemetry lỗi
 client; readiness production bắt buộc
@@ -44,15 +44,13 @@ Các bản chat cũ trên Supabase được giữ nguyên để tránh xóa dữ
 nhưng app không tải hoặc hiển thị chúng. Chat online chỉ gửi facts được whitelist:
 số liệu tổng hợp, tối đa 3 khoản định kỳ và tối đa 5 hóa đơn gần đây (tên, ngày,
 số tiền). Invoice ID, dòng hóa đơn, kết quả tìm kiếm và danh mục tùy chỉnh không
-được gửi. Câu hỏi tài chính được trả lời bằng model `NINER_ROUTER_MODEL` (mặc định
-`cx/gpt-5.6-luna[1m]`). Khi nhận diện câu mô tả giao dịch, action
+được gửi. Câu hỏi tài chính được trả lời bằng Gemini. Khi nhận diện câu mô tả giao dịch, action
 `draft_transaction` gửi nội dung câu đó cùng ngày hiện tại và tên/mã danh mục cần
-thiết tới 9Router; bản nháp không được lưu trong chat hay database. App chỉ ghi
+thiết tới Gemini; bản nháp không được lưu trong chat hay database. App chỉ ghi
 khoản thu/chi vào local outbox sau khi người dùng xác nhận.
 
-`transcribe` nhận WAV tối đa 15 MB, gửi trong bộ nhớ tới 9router STT với model
-`openai/gpt-4o-transcribe` và ngôn ngữ tiếng Việt. File âm thanh không được lưu
-vào Storage hay database. Khóa 9router chỉ nằm trong secret của Edge Function.
+Ảnh và âm thanh không được gửi đến Edge Function. OCR hóa đơn và nhận dạng
+giọng nói chạy bằng model local trên thiết bị, không cần secret.
 
 ## Deploy
 
@@ -61,9 +59,6 @@ Không ghi API key vào file hoặc Git:
 ```bash
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
-supabase secrets set NINER_ROUTER_API_KEY=your_9router_key
-supabase secrets set NINER_ROUTER_BASE_URL=https://finmi.ddns.net/v1
-supabase secrets set NINER_ROUTER_ALLOWED_HOSTS=finmi.ddns.net
 supabase secrets set AI_FLAG_ENVIRONMENT=production  # dev/staging cho project thử nghiệm
 supabase secrets set GEMINI_API_KEY=your_gemini_api_key
 supabase secrets set AI_WORKER_SECRET=at-least-32-random-characters
@@ -98,7 +93,7 @@ khóa CORS theo domain production. Đặt `AI_REQUIRE_ORIGIN_ALLOWLIST=true` ở
 production để fail-closed nếu allowlist bị bỏ quên; request mobile không có
 `Origin` vẫn được phép.
 Các action online dùng thêm cost units để phản ánh chi phí tương đối:
-`classify=1`, `chat=2`, `draft_transaction=2`, `extract=5`, `transcribe=1`. Mặc định mỗi user được tối đa 1.000
+`chat=2`, `draft_transaction=2`. Mặc định mỗi user được tối đa 1.000
 units/ngày và 10.000 units/tháng; có thể đổi mặc định bằng
 giá trị server-side trong migration, hoặc override riêng user bằng quyền
 quản trị trong bảng private `ai_cost_budgets`.
@@ -134,15 +129,10 @@ bị giới hạn 20 report/phút và worker dọn report quá 30 ngày. Dashboa
 có thể đọc view `client_error_events_daily` bằng `service_role` để đặt cảnh báo
 lỗi crash mà không cần truy cập event theo user.
 
-Tỷ giá được cache trong memory của từng Edge Function instance theo cặp tiền;
-TTL mặc định 5 phút, cấu hình qua `EXTERNAL_RATES_CACHE_TTL_SECONDS` trong
-khoảng 30–3.600 giây. Function thử ExchangeRate-API trước và Frankfurter cho
-các cặp tiền được hỗ trợ khi nguồn chính lỗi. Cache chỉ chứa tỷ giá/citation
-public, không chứa câu hỏi.
-
 Feature flags nằm trong bảng `app_feature_flags`, chỉ cho role `authenticated`
 đọc và được cache trên thiết bị tối đa 24 giờ. Các key hiện có là
-`online_ai`, `cloud_sync`, `external_rates`; rollout được tính ổn
+`online_ai`, `cloud_sync`, `ai.chat.local_router`, `ai.chat.merge_calls`,
+`ai.chat.prompt_v2`, `ai.telemetry.upload`; rollout được tính ổn
 định theo user ID. Khi bảng chưa được deploy hoặc mạng lỗi, ứng dụng dùng cấu
 hình mặc định và vẫn giữ luồng offline.
 
@@ -194,7 +184,6 @@ supabase functions serve ai-api
 ```
 
 Lệnh local cần Docker theo yêu cầu của Supabase CLI. Gửi yêu cầu bằng phiên đăng
-nhập Supabase như khi chạy ứng dụng. Khi test local, đặt `NINER_ROUTER_API_KEY`
-và `NINER_ROUTER_BASE_URL` cho `ai-api`, cùng `GEMINI_API_KEY` cho `extract` (OCR text) và failover của chat.
-Chat dùng model `NINER_ROUTER_MODEL` (mặc định `cx/gpt-5.6-luna[1m]`); `extract`
-OCR text dùng `gemini-3.6-flash`. Không commit `.env`.
+nhập Supabase như khi chạy ứng dụng. Cấu hình `GEMINI_API_KEY` để gọi Gemini
+cho chatbot. OCR và nhận dạng giọng nói local không cần secret. Không commit
+`.env`.

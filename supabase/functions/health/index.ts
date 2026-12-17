@@ -1,5 +1,3 @@
-import {parseAllowedHosts, validateNinerRouterBaseUrl} from "../_shared/ai_platform.ts";
-
 const headers = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
@@ -101,15 +99,7 @@ function originAllowlistEnforced(requiredName: string, originsName: string): boo
 }
 
 function aiProviderConfigured(): boolean {
-  const key = Deno.env.get("NINER_ROUTER_API_KEY")?.trim();
-  const value = Deno.env.get("NINER_ROUTER_BASE_URL")?.trim();
-  if (!key || !value) return false;
-  try {
-    validateNinerRouterBaseUrl(value, parseAllowedHosts(Deno.env.get("NINER_ROUTER_ALLOWED_HOSTS"), "finmi.ddns.net"));
-    return true;
-  } catch {
-    return false;
-  }
+  return Boolean(Deno.env.get("GEMINI_API_KEY")?.trim());
 }
 
 function normalizeOrigin(value: string): string | null {
