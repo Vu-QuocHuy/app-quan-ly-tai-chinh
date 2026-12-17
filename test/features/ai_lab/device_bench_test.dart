@@ -15,6 +15,7 @@ class _FakeBackend implements DeviceBenchBackend {
 
   final Directory dir;
   final ocrCalls = <(String, int, String?)>[];
+  final recWorkerCalls = <int?>[];
   final sttCalls = <(String, int)>[];
   int releases = 0;
   int resets = 0;
@@ -50,7 +51,9 @@ class _FakeBackend implements DeviceBenchBackend {
     String path, {
     required int threads,
     String? recModel,
+    int? recWorkers,
   }) async {
+    recWorkerCalls.add(recWorkers);
     ocrCalls.add((
       path.split(Platform.pathSeparator).last.split('/').last,
       threads,
@@ -205,6 +208,24 @@ void main() {
       cooldown: Duration.zero,
     );
 
+    test(
+      'OCR từng dòng/song song: truyền recWorkers, nhãn tách hai cấu hình',
+      () async {
+        await runner().runOcr(const [
+          OcrBenchConfig(threads: 4, recWorkers: 1),
+          OcrBenchConfig(threads: 4),
+        ]).drain<void>();
+        // null = the app's own setting (one line per thread).
+        expect(backend.recWorkerCalls.toSet(), {1, null});
+        final rows = _csv(session.file('ocr.csv'));
+        expect(rows.map((r) => r['config']).toSet(), {
+          'viesvtr_int8_static (APK), 4 luồng, từng dòng',
+          'viesvtr_int8_static (APK), 4 luồng, 4 dòng song song',
+        });
+        expect(rows.map((r) => r['rec_workers']).toSet(), {'1', '4'});
+      },
+    );
+
     test('OCR: khởi động không ghi, mỗi cấu hình một dòng mỗi ảnh', () async {
       final configs = [
         const OcrBenchConfig(threads: 1),
@@ -230,6 +251,8 @@ void main() {
       expect(rows.first['total_minor'], '125000');
       expect(rows.first['peak_rss_kb'], '350000');
       expect(rows.last['recognizer'], 'viesvtr_fp32.onnx');
+      expect(rows.first['rec_workers'], '1');
+      expect(rows.last['rec_workers'], '4');
 
       // Dumps only for the first configuration; labels copied in.
       final dumps = session.file('ocr_dumps.jsonl').readAsLinesSync();
@@ -305,4 +328,19 @@ void main() {
       expect(service.current, isNull);
     },
   );
+
+  test('DeviceBenchService.scan tự tạo ocr, voice, models, results', () async {
+    final root = await Directory.systemTemp.createTemp('finmi_bench_empty_');
+    addTearDown(() => root.delete(recursive: true));
+    final service = DeviceBenchService(backend: _FakeBackend(root));
+    final dataset = await service.scan();
+    for (final name in DeviceBenchService.benchFolders) {
+      expect(
+        Directory('${root.path}/$name').existsSync(),
+        isTrue,
+        reason: name,
+      );
+    }
+    expect(dataset!.ocrImages, isEmpty);
+  });
 }

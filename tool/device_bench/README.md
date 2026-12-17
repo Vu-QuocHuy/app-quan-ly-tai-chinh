@@ -11,7 +11,13 @@ flutter build apk --profile --flavor production --dart-define=AI_LAB=true --dart
 
 - Dùng `--profile` để số đo gần với bản phát hành. Bản `--release` tắt AI Lab, nên không đo được.
 - Muốn chạy song song với bản đang cài thì dùng `--flavor dev`. Package khi đó là `vn.hoadoninsight.hoadon_insight.dev`.
-- Lỗi "Java 25 incompatible with Gradle 8.14" là do Flutter đang dùng JDK của Android Studio. Sửa một lần cho máy bằng `flutter config --jdk-dir="C:\Program Files\Java\jdk-17"`.
+- Lỗi "Java 25 incompatible with Gradle 8.14" là do Flutter đang dùng JDK của Android Studio. Sửa một lần cho máy bằng `flutter config --jdk-dir="C:\Program Files\Java\jdk-17"`, hoặc không đổi cấu hình máy mà build thẳng bằng Gradle (chạy trong `android/` sau một lần `flutter build` để có `gradlew`):
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"; .\gradlew.bat app:assembleProductionProfile -Ptarget=lib/main.dart "-Pdart-defines=QUlfTEFCPXRydWU=,QVBQX0VOVj1kZXY="
+```
+
+  Hai chuỗi base64 là `AI_LAB=true` và `APP_ENV=dev`. Bản này không có cấu hình Supabase nên không đăng nhập được: đo được OCR, giọng nói, nhiệt; chưa đo được chat.
 
 Phần OCR, giọng nói và nhiệt chạy hoàn toàn trên máy, không cần server. Riêng phần chat thì server `ai-api` của môi trường dev phải bật:
 
@@ -26,19 +32,25 @@ python tool/device_bench/prepare_dataset.py --clean --images D:\mcocr\images --m
 
 - Ảnh: mặc định lấy đúng 30 ảnh của bảng B0/B1 (`docs/ai-optimization/data/ocr_latency_b0_b1.csv`). Dùng `--all` để lấy cả thư mục, thêm `--limit N` để giới hạn số ảnh.
 - Nhãn để chấm điểm: chọn `--mcocr-csv` (bảng MC-OCR), `--labels` (CSV có cột `file,total,date,seller`) hoặc `--split` (`split.jsonl` của nhóm).
-- Âm thanh: WAV PCM16 mono 16 kHz. Tệp sai định dạng được đổi bằng `ffmpeg` nếu máy có, không có thì bị bỏ qua.
-- Bản chép lời `transcripts.csv` có cột `file,text` và cột tùy chọn `expected_route` (`local`, `cloud` hoặc `command`).
+- Âm thanh: ghi bằng app ghi âm của điện thoại cũng được (`.m4a`, `.mp3`, `.aac`, `.ogg`, `.amr`...). Script đổi sang WAV PCM16 mono 16 kHz bằng `ffmpeg`; máy không có `ffmpeg` thì chỉ nhận WAV đúng định dạng.
+- Đặt tên tệp theo mã câu trong bộ 100 câu (`Q76.m4a`) thì không cần `--transcripts`: lời và tuyến kỳ vọng tự lấy từ `assets/ai_lab/chat_questions_100.json`. Tên khác thì truyền `transcripts.csv` có cột `file,text` và cột tùy chọn `expected_route` (`local`, `cloud` hoặc `command`).
 - `--model`: recognizer thêm để so với bản INT8 trong APK, ví dụ bản FP32.
 
 ## 3. Đẩy dữ liệu lên máy
 
-Mở app một lần trước để Android tạo thư mục của app, rồi chạy:
+Mở app, bấm **AI Lab** ở góc dưới và kéo xuống mục **Đo trên máy**. App tự tạo các thư mục `bench/ocr`, `voice`, `models`, `results`. Sau đó mới chạy:
 
 ```powershell
 python tool/device_bench/adb_sync.py push
 ```
 
-Nếu build bằng flavor dev thì thêm `--flavor dev`. Dữ liệu nằm ở `/sdcard/Android/data/<package>/files/bench`.
+Nếu build bằng flavor dev thì thêm `--flavor dev`. Dữ liệu nằm ở `/sdcard/Android/data/<package>/files/bench`. Đẩy xong, quay lại app và bấm **Quét lại**.
+
+Không tự tạo thư mục bằng `adb shell mkdir` hoặc `adb push` cả thư mục. Từ Android 11, thư mục do adb tạo thuộc người dùng shell và app không mở được (lỗi `Permission denied`). Nếu đã lỡ tạo, xóa đi rồi làm lại từ đầu bước này:
+
+```powershell
+adb shell rm -rf /sdcard/Android/data/vn.hoadoninsight.hoadon_insight/files/bench
+```
 
 ## 4. Đo trên máy
 
@@ -48,6 +60,7 @@ Mở bảng **AI Lab** và kéo xuống mục **Đo trên máy**. Trước khi �
 |---|---|---|
 | OCR nhanh | INT8 trong APK, 4 luồng, 3 lượt khởi động, mỗi ảnh 1 lượt | khoảng 1 phút |
 | OCR 1/2/4 luồng | mỗi recognizer × 1, 2, 4 luồng | khoảng 3 đến 6 phút |
+| OCR từng dòng/song song | 4 luồng: cách cũ (nhận dạng từng dòng một, 4 luồng mỗi dòng) rồi cách mới (4 dòng cùng lúc, 1 luồng mỗi dòng). Chữ đọc ra giống hệt nhau, chỉ khác tốc độ. Cách cũ chạy trước, nên nếu máy nóng dần thì cách mới chịu thiệt | khoảng 3 phút |
 | Nhiệt 20 lượt | 20 lượt liên tiếp trên ảnh đầu tiên | khoảng 1 phút |
 | Giọng nói | mọi đoạn ghi âm, encoder 4 rồi 2 luồng | tùy số đoạn |
 

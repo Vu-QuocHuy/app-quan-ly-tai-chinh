@@ -1,0 +1,53 @@
+{
+  "finmi_bench_2201117TG_20261217_121039.zip": {
+    "manifest": {
+      "session": "finmi_bench_2201117TG_20261217_121039",
+      "createdAt": "2026-12-17T12:13:00.681641",
+      "buildMode": "profile",
+      "aiLab": true,
+      "flagProfileDefine": "server",
+      "flagOverride": null,
+      "device": {
+        "manufacturer": "Xiaomi",
+        "model": "2201117TG",
+        "device": "spes",
+        "hardware": "qcom",
+        "isEmulator": false,
+        "socManufacturer": "QTI",
+        "socModel": "SM6225",
+        "androidRelease": "13",
+        "sdkInt": 33,
+        "incremental": "V816.0.8.0.TGCMIXM",
+        "abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "cpuCores": 8,
+        "totalRamMb": 3644,
+        "pageSizeBytes": 4096,
+        "packageName": "vn.hoadoninsight.hoadon_insight",
+        "versionName": "1.0.3"
+      },
+      "suites": [
+        "2026-12-17T12:10:39.253963 thermal 20",
+        "2026-12-17T12:11:52.792392 thermal 20",
+        "2026-12-17T12:13:00.676712 thermal 20"
+      ]
+    },
+    "ocr": [],
+    "thermal": {
+      "passes": 60,
+      "first3_ms": 3536.0,
+      "last3_ms": 3111.0,
+      "drift_pct": -12.01923076923077,
+      "temp_start_c": 32.6,
+      "temp_end_c": 32.9,
+      "max_thermal_status": 0.0,
+      "elapsed_s": 197.4,
+      "runs": 3
+    },
+    "voice": [],
+    "chat": {}
+  }
+}

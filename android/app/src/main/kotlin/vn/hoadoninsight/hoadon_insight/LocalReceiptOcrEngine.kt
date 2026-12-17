@@ -12,6 +12,10 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.FloatBuffer
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicBoolean
 import java.text.Normalizer
 import kotlin.math.exp
@@ -59,6 +63,13 @@ class LocalReceiptOcrEngine(
     private val context: Context,
     private val threads: Int = 4,
     private val recModelFile: File? = null,
+    /**
+     * Text lines recognized at the same time, each on one ONNX Runtime thread.
+     * 1 = the old path (one line after another, [threads] threads per line).
+     * A line keeps its own width, so the text is identical either way: a
+     * recognizer run on one short line cannot use 4 threads well, 4 lines can.
+     */
+    private val recWorkers: Int = threads,
 ) {
 
     companion object {
@@ -100,6 +111,8 @@ class LocalReceiptOcrEngine(
         "ppocrv6_tiny_det+${it.nameWithoutExtension}+layout_kie_int8"
     } ?: MODEL_NAME
     private val initLock = Any()
+    private val parallelRec = recWorkers > 1
+    @Volatile private var recPool: ExecutorService? = null
     @Volatile private var closed = false
     // Cancel flag of the request being processed (requests run one at a time).
     @Volatile private var activeCancel: AtomicBoolean? = null
@@ -123,9 +136,14 @@ class LocalReceiptOcrEngine(
                 val recFile = recModelFile ?: copyAssetToCache(REC_ASSET, "viesvtr_int8_static.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(threads)
+                    setIntraOpNumThreads(if (parallelRec) 1 else threads)
                 }
                 recSession = env.createSession(recFile.absolutePath, opts)
+                if (parallelRec && recPool == null) {
+                    recPool = Executors.newFixedThreadPool(recWorkers) { task ->
+                        Thread(task, "ocr-rec").apply { isDaemon = true }
+                    }
+                }
             }
         }
     }
@@ -236,23 +254,35 @@ class LocalReceiptOcrEngine(
 
     /** Runs the recognizer on every box; returns the non-empty lines and one [BoxRecognition] per box (same order). */
     private fun recognizeBoxes(bitmap: Bitmap, boxes: List<IntArray>): Pair<List<OcrLineResult>, List<BoxRecognition>> {
-        val lines = ArrayList<OcrLineResult>(boxes.size)
-        val perBox = ArrayList<BoxRecognition>(boxes.size)
+        // Crops are cut here, in order; only the recognizer runs on the pool.
+        val clamped = ArrayList<IntArray?>(boxes.size)
+        val crops = ArrayList<Bitmap?>(boxes.size)
         for (box in boxes) {
             checkCancelled()
             val x1 = box[0].coerceIn(0, bitmap.width - 1)
             val y1 = box[1].coerceIn(0, bitmap.height - 1)
             val x2 = box[2].coerceIn(x1 + 1, bitmap.width)
             val y2 = box[3].coerceIn(y1 + 1, bitmap.height)
-            val cw = x2 - x1
-            val ch = y2 - y1
-            if (cw < 3 || ch < 3) {
+            if (x2 - x1 < 3 || y2 - y1 < 3) {
+                clamped.add(null)
+                crops.add(null)
+            } else {
+                clamped.add(intArrayOf(x1, y1, x2, y2))
+                crops.add(Bitmap.createBitmap(bitmap, x1, y1, x2 - x1, y2 - y1))
+            }
+        }
+        val recognized = recognizeAll(crops)
+
+        val lines = ArrayList<OcrLineResult>(boxes.size)
+        val perBox = ArrayList<BoxRecognition>(boxes.size)
+        for (i in boxes.indices) {
+            val box = clamped[i]
+            if (box == null) {
                 perBox.add(BoxRecognition("", 0.0))
                 continue
             }
-
-            val crop = Bitmap.createBitmap(bitmap, x1, y1, cw, ch)
-            val (text, conf) = recognizeCrop(crop)
+            val (x1, y1, x2, y2) = box
+            val (text, conf) = recognized[i]
             perBox.add(BoxRecognition(text, conf))
             if (text.isNotEmpty()) {
                 lines.add(
@@ -268,6 +298,37 @@ class LocalReceiptOcrEngine(
             }
         }
         return Pair(lines, perBox)
+    }
+
+    /** Recognizes every non-null crop (and recycles it); results keep the input order. */
+    private fun recognizeAll(crops: List<Bitmap?>): List<Pair<String, Double>> {
+        val pool = recPool
+        if (pool == null || crops.count { it != null } < 2) {
+            return crops.map { crop ->
+                if (crop == null) Pair("", 0.0) else {
+                    checkCancelled()
+                    recognizeCrop(crop)
+                }
+            }
+        }
+        val futures: List<Future<Pair<String, Double>>?> = crops.map { crop ->
+            crop?.let {
+                pool.submit<Pair<String, Double>> {
+                    checkCancelled()
+                    recognizeCrop(it)
+                }
+            }
+        }
+        try {
+            return futures.map { it?.get() ?: Pair("", 0.0) }
+        } catch (e: ExecutionException) {
+            futures.forEach { it?.cancel(false) }
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            futures.forEach { it?.cancel(false) }
+            Thread.currentThread().interrupt()
+            throw CancellationException("OCR interrupted")
+        }
     }
 
     /** Recognizes (and recycles) one crop; tall crops are turned 90 deg clockwise first. Text is trimmed and NFC-normalized. */
@@ -609,6 +670,8 @@ class LocalReceiptOcrEngine(
 
     fun close() {
         closed = true
+        recPool?.shutdownNow()
+        recPool = null
         detSession?.close()
         recSession?.close()
         kieEngine.close()

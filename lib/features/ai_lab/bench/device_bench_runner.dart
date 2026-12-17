@@ -18,26 +18,38 @@ class BenchProgress {
   final String label;
 }
 
-/// One OCR configuration: ONNX Runtime threads and recognizer file
-/// (`null` = the INT8 recognizer bundled in the APK).
+/// One OCR configuration: ONNX Runtime threads, recognizer file
+/// (`null` = the INT8 recognizer bundled in the APK) and how many text lines
+/// are recognized at once (`null` = the app's setting, one line per thread;
+/// `1` = the old path, one line after another on [threads] threads).
 @immutable
 class OcrBenchConfig {
-  const OcrBenchConfig({required this.threads, this.recognizer});
+  const OcrBenchConfig({
+    required this.threads,
+    this.recognizer,
+    this.recWorkers,
+  });
 
   final int threads;
   final File? recognizer;
+  final int? recWorkers;
+
+  int get lineWorkers => recWorkers ?? threads;
 
   String get recognizerName => recognizer == null
       ? 'viesvtr_int8_static (APK)'
       : benchFileName(recognizer!);
 
-  String get label => '$recognizerName, $threads luồng';
+  String get label =>
+      '$recognizerName, $threads luồng, '
+      '${lineWorkers > 1 ? '$lineWorkers dòng song song' : 'từng dòng'}';
 }
 
 const ocrBenchColumns = [
   'config',
   'threads',
   'recognizer',
+  'rec_workers',
   'file',
   'pass',
   'cold_start',
@@ -186,6 +198,7 @@ class DeviceBenchRunner {
         path,
         threads: config.threads,
         recModel: recognizer,
+        recWorkers: config.recWorkers,
       );
     } on Object {
       return null;
@@ -207,6 +220,7 @@ class DeviceBenchRunner {
         image.path,
         threads: config.threads,
         recModel: recognizer,
+        recWorkers: config.recWorkers,
       );
     } on Object catch (caught) {
       error = caught;
@@ -218,6 +232,7 @@ class DeviceBenchRunner {
       config.label,
       config.threads,
       config.recognizerName,
+      config.lineWorkers,
       name,
       pass,
       run?.coldStart ?? '',

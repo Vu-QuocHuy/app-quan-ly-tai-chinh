@@ -5,7 +5,8 @@
 
 Thư mục trên máy: /sdcard/Android/data/<package>/files/bench, với package
 vn.hoadoninsight.hoadon_insight (+ .dev / .staging theo flavor). Mở app một lần
-trước khi push để Android tạo thư mục của app.
+và mở AI Lab > "Đo trên máy" trước khi push: app tự tạo thư mục bench/ocr,
+voice, models, results. Thư mục do adb tạo thì app không đọc được (Android 11+).
 """
 
 from __future__ import annotations
@@ -32,13 +33,47 @@ def commands(action: str, flavor: str, local: Path, serial: str | None) -> list[
     adb = ["adb"] + (["-s", serial] if serial else [])
     remote = device_dir(flavor)
     if action == "push":
-        steps = [adb + ["shell", "mkdir", "-p", remote]]
+        # The app creates bench/{ocr,voice,models,results} itself (AI Lab >
+        # "Đo trên máy"). Folders made by the adb shell user are unreadable for
+        # the app on Android 11+, so only files are pushed, into those folders.
+        steps = []
         for child in sorted(local.iterdir()):
             if child.name == "results":
                 continue
-            steps.append(adb + ["push", str(child), f"{remote}/"])
+            if child.is_dir():
+                for item in sorted(child.iterdir()):
+                    if item.is_file():
+                        steps.append(adb + ["push", str(item), f"{remote}/{child.name}/{item.name}"])
+            else:
+                steps.append(adb + ["push", str(child), f"{remote}/{child.name}"])
         return steps
     return [adb + ["pull", f"{remote}/results", str(local)]]
+
+
+APP_FOLDERS = ("ocr", "voice", "models", "results")
+
+
+def check_remote(flavor: str, serial: str | None) -> str | None:
+    """None when the app-made folders exist; otherwise what the user must do."""
+    adb = ["adb"] + (["-s", serial] if serial else [])
+    remote = device_dir(flavor)
+    paths = [remote] + [f"{remote}/{name}" for name in APP_FOLDERS]
+    listing = subprocess.run(adb + ["shell", "ls", "-lnd", *paths],
+                             capture_output=True, text=True).stdout
+    owners = {}
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0].startswith("d"):
+            owners[parts[-1]] = parts[2]
+    missing = [p for p in paths if p not in owners]
+    if missing:
+        return ("Chưa có thư mục của app trên máy. Mở app > AI Lab > mục \"Đo trên máy\" "
+                "(hoặc bấm Quét lại) rồi chạy lại lệnh này.")
+    if any(uid == "2000" for uid in owners.values()):
+        return ("Thư mục bench do adb tạo nên app không đọc được. Chạy:\n"
+                f"  adb shell rm -rf {remote}\n"
+                "rồi mở app > AI Lab > Quét lại, sau đó chạy lại lệnh này.")
+    return None
 
 
 def main(argv: list[str]) -> int:
@@ -59,6 +94,11 @@ def main(argv: list[str]) -> int:
         print(f"Không có {local}: chạy prepare_dataset.py trước.", file=sys.stderr)
         return 2
     local.mkdir(parents=True, exist_ok=True)
+    if args.action == "push":
+        problem = check_remote(args.flavor, args.serial)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 3
     for step in commands(args.action, args.flavor, local, args.serial):
         print("$", " ".join(step))
         subprocess.run(step, check=True)

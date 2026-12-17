@@ -85,12 +85,14 @@ class DeviceBench(private val context: Context) {
         val threads = (call.argument<Int>("threads") ?: 4).coerceIn(1, 8)
         val recPath = call.argument<String>("recModel")
         val recFile = recPath?.let { benchFile(it) }
-        val key = "$threads|${recFile?.path ?: "bundled"}"
+        // Lines recognized at once (1 = one line after another); default = the app's setting.
+        val recWorkers = (call.argument<Int>("recWorkers") ?: threads).coerceIn(1, 8)
+        val key = "$threads|$recWorkers|${recFile?.path ?: "bundled"}"
         // The first call of a new engine also loads the ONNX sessions.
         val coldStart = ocrKey != key
         if (coldStart) {
             ocrEngine?.close()
-            ocrEngine = LocalReceiptOcrEngine(context, threads, recFile)
+            ocrEngine = LocalReceiptOcrEngine(context, threads, recFile, recWorkers)
             ocrKey = key
         }
         val engine = ocrEngine!!
@@ -108,6 +110,7 @@ class DeviceBench(private val context: Context) {
             "totalMs" to (ocr.detMs + ocr.recMs + ocr.kieMs),
             "wallMs" to wallMs,
             "coldStart" to coldStart,
+            "recWorkers" to recWorkers,
             "modelName" to ocr.modelName,
             "lines" to ocr.lines.map { line ->
                 buildMap<String, Any?> {
@@ -165,6 +168,8 @@ class DeviceBench(private val context: Context) {
             "manufacturer" to Build.MANUFACTURER,
             "model" to Build.MODEL,
             "device" to Build.DEVICE,
+            "hardware" to Build.HARDWARE,
+            "isEmulator" to isEmulator(),
             "socManufacturer" to if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER else null,
             "socModel" to if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else Build.HARDWARE,
             "androidRelease" to Build.VERSION.RELEASE,
@@ -177,6 +182,17 @@ class DeviceBench(private val context: Context) {
             "packageName" to context.packageName,
             "versionName" to packageInfo.versionName,
         )
+    }
+
+    /** Emulator timings are not phone timings: the summary flags them. */
+    private fun isEmulator(): Boolean {
+        val hw = Build.HARDWARE.lowercase()
+        val fp = Build.FINGERPRINT.lowercase()
+        val model = Build.MODEL.lowercase()
+        return hw.contains("ranchu") || hw.contains("goldfish") ||
+            fp.startsWith("generic") || fp.contains("emulator") ||
+            model.contains("sdk_gphone") || model.contains("emulator") ||
+            Build.PRODUCT.lowercase().contains("sdk")
     }
 
     /** Memory of this process and the device temperature right now. */

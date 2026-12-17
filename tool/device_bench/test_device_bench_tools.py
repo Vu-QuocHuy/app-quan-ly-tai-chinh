@@ -174,12 +174,38 @@ def _write_wav(path: Path, rate=16000, channels=1):
         handle.writeframes(b"\0\0" * channels * 160)
 
 
+class EmulatorTest(unittest.TestCase):
+    def test_emulator_is_flagged(self):
+        self.assertTrue(sdb.is_emulator({"device": {"isEmulator": True}}))
+        self.assertTrue(sdb.is_emulator({"device": {"model": "sdk_gphone64_x86_64"}}))
+        self.assertFalse(sdb.is_emulator({"device": {"model": "Redmi Note 11", "hardware": "qcom"}}))
+        md = sdb.to_markdown({"manifest": {"device": {"model": "sdk_gphone64_x86_64", "isEmulator": True}},
+                              "ocr": [], "thermal": None, "voice": [], "chat": {}})
+        self.assertIn("Máy ảo Android", md)
+
+
 class PrepareTest(unittest.TestCase):
+    def test_voice_named_by_question_id_gets_text_and_route(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            voice = Path(tmp)
+            (voice / "Q01.m4a").write_bytes(b"x")
+            (voice / "ghi_chu.txt").write_text("x")
+            (voice / "q77.wav").write_bytes(b"x")
+            rows = prep.transcripts_from_questions(voice)
+            self.assertEqual([r["file"] for r in rows], ["Q01.m4a", "q77.wav"])
+            self.assertTrue(all(r["text"] and r["expected_route"] for r in rows))
+            self.assertEqual(prep.find_audio(voice, "Q01.wav"), voice / "Q01.m4a")
+            self.assertIsNone(prep.find_audio(voice, "Q02.wav"))
+
     def test_parse_total_and_date(self):
         self.assertEqual(prep.parse_total("Tổng tiền: 133.000đ"), 133000)
         self.assertEqual(prep.parse_total("50,000.00"), 50000)
         self.assertEqual(prep.parse_total("TỔNG 1 234 000"), 1234000)
+        self.assertEqual(prep.parse_total("23.600 23.600"), 23600)
+        self.assertEqual(prep.parse_total("Tổng 85000"), 85000)
         self.assertIsNone(prep.parse_total("không có"))
+        self.assertEqual(prep.parse_date("Thời gian: 18:55:02 - 09/08/2020"), "2020-08-09")
+        self.assertEqual(prep.parse_date("Ngày: 16/08/2020-14:51"), "2020-08-16")
         self.assertEqual(prep.parse_date("Ngày: 20/08/2020 10:20"), "2020-08-20")
         self.assertEqual(prep.parse_date("05-09-20"), "2020-09-05")
         self.assertEqual(prep.parse_date("99/99/2020"), "")
@@ -225,6 +251,43 @@ class PrepareTest(unittest.TestCase):
                           (out / "voice" / "transcripts.csv").read_text(encoding="utf-8"))
 
 
+class ThermalTest(unittest.TestCase):
+    def test_repeated_runs_add_up_elapsed_time(self):
+        rows = []
+        for run in range(3):
+            for p in (1, 2):
+                rows.append({"pass": str(p), "elapsed_s": str(10.0 * p), "wall_ms": "3000",
+                             "battery_temp_c": "33", "thermal_status": "0", "error": ""})
+        t = sdb.summarize_thermal(rows)
+        self.assertEqual(t["runs"], 3)
+        self.assertEqual(t["elapsed_s"], 60.0)
+
+
+class AdbCheckTest(unittest.TestCase):
+    def _run(self, listing):
+        original = adb_sync.subprocess.run
+        adb_sync.subprocess.run = lambda *a, **k: type("R", (), {"stdout": listing})()
+        try:
+            return adb_sync.check_remote("", None)
+        finally:
+            adb_sync.subprocess.run = original
+
+    def _line(self, uid, path):
+        return f"drwxrws--- 2 {uid} 1078 4096 2026-12-16 12:17 {path}"
+
+    def test_app_owned_folders_pass(self):
+        remote = adb_sync.device_dir("")
+        paths = [remote] + [f"{remote}/{n}" for n in adb_sync.APP_FOLDERS]
+        self.assertIsNone(self._run("\n".join(self._line(10194, p) for p in paths)))
+
+    def test_missing_or_shell_owned_folders_are_reported(self):
+        remote = adb_sync.device_dir("")
+        self.assertIn("Mở app", self._run(""))
+        paths = [remote] + [f"{remote}/{n}" for n in adb_sync.APP_FOLDERS]
+        listing = "\n".join(self._line(2000 if p.endswith("ocr") else 10194, p) for p in paths)
+        self.assertIn("rm -rf", self._run(listing))
+
+
 class AdbTest(unittest.TestCase):
     def test_package_paths_follow_flavor(self):
         self.assertEqual(adb_sync.device_dir(""),
@@ -236,10 +299,13 @@ class AdbTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ("ocr", "voice", "results"):
                 (Path(tmp) / name).mkdir()
+            (Path(tmp) / "ocr" / "a.jpg").write_bytes(b"x")
+            (Path(tmp) / "results" / "old.zip").write_bytes(b"x")
             steps = adb_sync.commands("push", "dev", Path(tmp), "SER1")
-            self.assertEqual(steps[0][:4], ["adb", "-s", "SER1", "shell"])
-            pushed = [Path(step[-2]).name for step in steps[1:]]
-            self.assertEqual(pushed, ["ocr", "voice"])
+            remote = adb_sync.device_dir("dev")
+            # Files only, never `mkdir`: shell-made folders lock the app out.
+            self.assertEqual(steps, [["adb", "-s", "SER1", "push", str(Path(tmp) / "ocr" / "a.jpg"),
+                                      f"{remote}/ocr/a.jpg"]])
             [pull] = adb_sync.commands("pull", "", Path(tmp), None)
             self.assertTrue(pull[2].endswith("/files/bench/results"))
 

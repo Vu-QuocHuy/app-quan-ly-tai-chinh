@@ -86,6 +86,7 @@ abstract interface class DeviceBenchBackend {
     String path, {
     required int threads,
     String? recModel,
+    int? recWorkers,
   });
 
   Future<SttBenchRun> stt(String path, {required int threads});
@@ -129,11 +130,13 @@ class MethodChannelDeviceBench implements DeviceBenchBackend {
     String path, {
     required int threads,
     String? recModel,
+    int? recWorkers,
   }) async {
     final raw = await _channel.invokeMethod<Map<Object?, Object?>>('ocr', {
       'path': path,
       'threads': threads,
       'recModel': ?recModel,
+      'recWorkers': ?recWorkers,
     });
     final map = raw ?? const <Object?, Object?>{};
     return OcrBenchRun(
