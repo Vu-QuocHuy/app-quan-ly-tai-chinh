@@ -68,7 +68,7 @@ Mỗi việc có **Chờ** (phải có gì trước) và **Xong khi** (gửi l�
   supabase functions deploy ai-api --project-ref <project-ref của dev>
   ```
 - Áp các migration còn thiếu (`supabase db push`), nhất là `20261112100000_ai_optimization_platform.sql`, `20261128100000_ai_flags_unify.sql` và `20261217100000_cleanup_unused_feature_flags.sql`.
-- Đặt secrets: `AI_EXPOSE_USAGE_META=true`, `AI_ALLOW_DEBUG_HEADERS=true`. Kiểm tra đã có `GEMINI_API_KEY` (từ commit `4a71619` máy chủ chỉ gọi Gemini; các biến `NINER_ROUTER_*` không còn dùng).
+- Đặt secrets: `AI_EXPOSE_USAGE_META=true`, `AI_ALLOW_DEBUG_HEADERS=true`. Chat gọi qua 9Router (commit `97ad1f8`): kiểm tra đã có `NINER_ROUTER_API_KEY` và `NINER_ROUTER_MODEL`; `NINER_ROUTER_BASE_URL` mặc định `https://finmi.ddns.net/v1`.
 - Xong khi: nhắn nhóm "đã deploy, commit `<mã>`" để TV4 chạy thử (D2).
 
 **A2. Tạo tài khoản demo và nạp dữ liệu mẫu.** Chờ: không (làm cùng lúc A1).
