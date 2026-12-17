@@ -532,7 +532,10 @@ async function generateNinerRouterJson(
       },
       {role: "user", content: prompt},
     ],
-    response_format: {type: "json_object"},
+    response_format: {
+      type: "json_schema",
+      json_schema: {name: "finmi_ai_response", strict: true, schema},
+    },
     temperature,
     ...(maxOutputTokens ? {max_tokens: maxOutputTokens} : {}),
   });
