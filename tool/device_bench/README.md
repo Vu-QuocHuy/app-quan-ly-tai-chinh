@@ -33,6 +33,7 @@ python tool/device_bench/prepare_dataset.py --clean --images D:\mcocr\images --m
 - Ảnh: mặc định lấy đúng 30 ảnh của bảng B0/B1 (`docs/ai-optimization/data/ocr_latency_b0_b1.csv`). Dùng `--all` để lấy cả thư mục, thêm `--limit N` để giới hạn số ảnh.
 - Nhãn để chấm điểm: chọn `--mcocr-csv` (bảng MC-OCR), `--labels` (CSV có cột `file,total,date,seller`) hoặc `--split` (`split.jsonl` của nhóm).
 - Âm thanh: ghi bằng app ghi âm của điện thoại cũng được (`.m4a`, `.mp3`, `.aac`, `.ogg`, `.amr`...). Script đổi sang WAV PCM16 mono 16 kHz bằng `ffmpeg`; máy không có `ffmpeg` thì chỉ nhận WAV đúng định dạng.
+- Ghi thẳng trên điện thoại: đọc lần lượt 30 câu của `python tool/device_bench/pull_voice.py --list` bằng app Ghi âm, rồi chạy `python tool/device_bench/pull_voice.py` (thêm `--dry-run` để xem trước). Script kéo 30 bản ghi mới nhất, gán mã câu theo giờ ghi, đổi sang WAV và đẩy thẳng vào `bench/voice`, không cần `prepare_dataset.py` hay `adb_sync.py push`.
 - Đặt tên tệp theo mã câu trong bộ 100 câu (`Q76.m4a`) thì không cần `--transcripts`: lời và tuyến kỳ vọng tự lấy từ `assets/ai_lab/chat_questions_100.json`. Tên khác thì truyền `transcripts.csv` có cột `file,text` và cột tùy chọn `expected_route` (`local`, `cloud` hoặc `command`).
 - `--model`: recognizer thêm để so với bản INT8 trong APK, ví dụ bản FP32.
 

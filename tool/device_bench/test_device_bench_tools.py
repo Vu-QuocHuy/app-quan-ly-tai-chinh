@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE))
 
 import adb_sync  # noqa: E402
 import prepare_dataset as prep  # noqa: E402
+import pull_voice  # noqa: E402
 import summarize_device_bench as sdb  # noqa: E402
 
 ROOT = HERE.parents[1]
@@ -138,8 +139,10 @@ class VoiceSummaryTest(unittest.TestCase):
         self.assertAlmostEqual(row["rtf"], 0.2)
         self.assertEqual(row["amount_match"]["k"], 1)
         self.assertEqual(row["route_expected"]["k"], 2)
-        # "35k" (1 từ) so với "ba mươi lăm nghìn" (4 từ): 1 thay + 3 chèn trên 12 từ gốc.
-        self.assertAlmostEqual(row["wer_pct"], 100 * 4 / 12)
+        # Câu gốc được đọc số thành chữ trước khi chấm: "35k" = "ba mươi lăm nghìn".
+        self.assertAlmostEqual(row["wer_pct"], 0.0)
+        # So nguyên văn: 1 thay + 3 chèn trên 12 từ gốc.
+        self.assertAlmostEqual(row["wer_raw_pct"], 100 * 4 / 12)
 
 
 class BundleTest(unittest.TestCase):
@@ -182,6 +185,56 @@ class EmulatorTest(unittest.TestCase):
         md = sdb.to_markdown({"manifest": {"device": {"model": "sdk_gphone64_x86_64", "isEmulator": True}},
                               "ocr": [], "thermal": None, "voice": [], "chat": {}})
         self.assertIn("Máy ảo Android", md)
+
+
+class SpokenFormTest(unittest.TestCase):
+    def test_numbers_read_as_words(self):
+        self.assertEqual(sdb.spoken_form("hết 35k"), "hết ba mươi lăm nghìn")
+        self.assertEqual(sdb.spoken_form("650k"), "sáu trăm năm mươi nghìn")
+        self.assertEqual(sdb.spoken_form("320.000đ"), "ba trăm hai mươi nghìn đồng")
+        self.assertEqual(sdb.spoken_form("1 triệu"), "một triệu")
+        self.assertEqual(sdb.number_words(105), "một trăm linh năm")
+        self.assertEqual(sdb.number_words(21), "hai mươi mốt")
+        self.assertEqual(sdb.number_words(2026), "hai nghìn không trăm hai mươi sáu")
+
+    def test_dates_are_not_money(self):
+        text = "Tạo lịch thu lương 10 triệu bắt đầu ngày 05/11/2026"
+        self.assertEqual(sdb.money_amounts(text, reference=True), [10_000_000])
+        self.assertIn("năm tháng mười một", sdb.spoken_form(text))
+
+    def test_spoken_amount_matches_written(self):
+        self.assertEqual(sdb.money_amounts("Ghi chi 120k tiền xăng", reference=True),
+                         sdb.money_amounts("ghi chi một trăm hai mươi nghìn tiền xăng", reference=False))
+
+
+class PullVoiceTest(unittest.TestCase):
+    def test_every_voice_id_is_in_the_question_set(self):
+        known = pull_voice.questions()
+        self.assertEqual(len(pull_voice.VOICE_IDS), 30)
+        self.assertTrue(all(qid in known for qid in pull_voice.VOICE_IDS))
+
+    def test_assign_keeps_named_files_and_fills_in_recording_order(self):
+        files = [(10, "/r/rec 1.m4a"), (11, "/r/Q03.m4a"), (12, "/r/rec 2.m4a"), (13, "/r/rec 3.m4a")]
+        pairs = pull_voice.assign(files, ("Q01", "Q02", "Q03"))
+        self.assertEqual([(q, p) for q, _, p in pairs],
+                         [("Q01", "/r/rec 1.m4a"), ("Q02", "/r/rec 2.m4a"), ("Q03", "/r/Q03.m4a")])
+
+    def test_rerecorded_named_file_wins(self):
+        pairs = pull_voice.assign([(1, "/r/q01.m4a"), (2, "/r/Q01.m4a")], ("Q01",))
+        self.assertEqual(pairs[0][2], "/r/Q01.m4a")
+
+    def test_largest_gap_flags_old_recordings(self):
+        self.assertEqual(pull_voice.largest_gap([(100, "a"), (107, "b"), (2000, "c")]), 1893)
+        self.assertEqual(pull_voice.largest_gap([(100, "a")]), 0)
+
+    def test_pick_newest_or_since(self):
+        from datetime import datetime
+        base = 1_800_000_000
+        files = [(base + t, f"/r/{t}.m4a") for t in range(40)]
+        self.assertEqual(len(pull_voice.pick(files, None, 30)), 30)
+        self.assertEqual(pull_voice.pick(files, None, 30)[0][0], base + 10)
+        since = datetime.fromtimestamp(base + 35)
+        self.assertEqual([t - base for t, _ in pull_voice.pick(files, since, 30)], [35, 36, 37, 38, 39])
 
 
 class PrepareTest(unittest.TestCase):

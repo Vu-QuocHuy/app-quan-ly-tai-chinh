@@ -1,0 +1,120 @@
+{
+  "finmi_bench_2201117TG_20261217_154040.zip": {
+    "manifest": {
+      "session": "finmi_bench_2201117TG_20261217_154040",
+      "createdAt": "2026-12-17T15:40:40.507757",
+      "buildMode": "profile",
+      "aiLab": true,
+      "flagProfileDefine": "server",
+      "flagOverride": null,
+      "device": {
+        "manufacturer": "Xiaomi",
+        "model": "2201117TG",
+        "device": "spes",
+        "hardware": "qcom",
+        "isEmulator": false,
+        "socManufacturer": "QTI",
+        "socModel": "SM6225",
+        "androidRelease": "13",
+        "sdkInt": 33,
+        "incremental": "V816.0.8.0.TGCMIXM",
+        "abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "cpuCores": 8,
+        "totalRamMb": 3644,
+        "pageSizeBytes": 4096,
+        "packageName": "vn.hoadoninsight.hoadon_insight",
+        "versionName": "1.0.3"
+      },
+      "suites": [
+        "2026-12-17T15:40:40.505006 voice 2/4"
+      ]
+    },
+    "ocr": [],
+    "thermal": null,
+    "voice": [
+      {
+        "threads": "4",
+        "clips": 30,
+        "errors": 0,
+        "total_p50": 305.5,
+        "total_p95": 435.35,
+        "rtf": 0.10262640286937406,
+        "wer_pct": 9.282700421940929,
+        "cer_pct": 6.679209783631232,
+        "wer_raw_pct": 32.33830845771144,
+        "amount_match": {
+          "k": 13,
+          "n": 15,
+          "pct": 86.66666666666667,
+          "wilson95": [
+            0.6211750079348376,
+            0.9626395301086407
+          ]
+        },
+        "route_same_as_reference": {
+          "k": 29,
+          "n": 30,
+          "pct": 96.66666666666667,
+          "wilson95": [
+            0.8332924860304112,
+            0.9940915620051425
+          ]
+        },
+        "route_expected": {
+          "k": 29,
+          "n": 30,
+          "pct": 96.66666666666667,
+          "wilson95": [
+            0.8332924860304112,
+            0.9940915620051425
+          ]
+        },
+        "peak_rss_mb": 317.8984375
+      },
+      {
+        "threads": "2",
+        "clips": 30,
+        "errors": 0,
+        "total_p50": 345.5,
+        "total_p95": 510.6,
+        "rtf": 0.11517465526490171,
+        "wer_pct": 9.282700421940929,
+        "cer_pct": 6.679209783631232,
+        "wer_raw_pct": 32.33830845771144,
+        "amount_match": {
+          "k": 13,
+          "n": 15,
+          "pct": 86.66666666666667,
+          "wilson95": [
+            0.6211750079348376,
+            0.9626395301086407
+          ]
+        },
+        "route_same_as_reference": {
+          "k": 29,
+          "n": 30,
+          "pct": 96.66666666666667,
+          "wilson95": [
+            0.8332924860304112,
+            0.9940915620051425
+          ]
+        },
+        "route_expected": {
+          "k": 29,
+          "n": 30,
+          "pct": 96.66666666666667,
+          "wilson95": [
+            0.8332924860304112,
+            0.9940915620051425
+          ]
+        },
+        "peak_rss_mb": 312.53125
+      }
+    ],
+    "chat": {}
+  }
+}
