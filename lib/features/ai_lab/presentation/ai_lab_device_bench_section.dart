@@ -57,7 +57,16 @@ class _AiLabDeviceBenchSectionState
         _message = dataset == null ? 'Không có bộ nhớ ngoài.' : null;
       });
     } on Object catch (error) {
-      if (mounted) setState(() => _message = 'Không đọc được thư mục: $error');
+      if (!mounted) return;
+      final denied =
+          error is FileSystemException && error.osError?.errorCode == 13;
+      setState(
+        () => _message = denied
+            ? 'App không mở được thư mục bench (do adb tạo). Chạy '
+                  '"adb shell rm -rf ${error.path?.split('/bench').first}/bench", '
+                  'bấm Quét lại rồi push lại dữ liệu.'
+            : 'Không đọc được thư mục: $error',
+      );
     }
   }
 
@@ -192,6 +201,21 @@ class _AiLabDeviceBenchSectionState
                       (runner) => runner.runOcr(_ocrConfigs(full: true)),
                     ),
               child: const Text('OCR 1/2/4 luồng'),
+            ),
+            FilledButton(
+              key: const ValueKey('bench-ocr-compare'),
+              onPressed: _running || images.isEmpty
+                  ? null
+                  : () => _start(
+                      'ocr lines',
+                      // Old path first: if the phone warms up, the new path
+                      // pays for it, so its gain is not overstated.
+                      (runner) => runner.runOcr(const [
+                        OcrBenchConfig(threads: 4, recWorkers: 1),
+                        OcrBenchConfig(threads: 4),
+                      ]),
+                    ),
+              child: const Text('OCR từng dòng/song song'),
             ),
             FilledButton(
               key: const ValueKey('bench-thermal'),

@@ -30,10 +30,17 @@ class DeviceBenchService {
     return path == null ? null : Directory(path);
   }
 
+  /// Sub-folders the app creates itself. Folders made by `adb shell mkdir`
+  /// belong to the shell user and the app cannot open them (Android 11+),
+  /// while files `adb push`ed into these app-owned folders stay readable.
+  static const benchFolders = ['ocr', 'voice', 'models', 'results'];
+
   Future<BenchDataset?> scan() async {
     final dir = await root();
     if (dir == null) return null;
-    await Directory('${dir.path}/results').create(recursive: true);
+    for (final name in benchFolders) {
+      await Directory('${dir.path}/$name').create(recursive: true);
+    }
     return BenchDataset.scan(dir);
   }
 

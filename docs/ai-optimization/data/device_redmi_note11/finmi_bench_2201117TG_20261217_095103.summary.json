@@ -1,0 +1,212 @@
+{
+  "finmi_bench_2201117TG_20261217_095103.zip": {
+    "manifest": {
+      "session": "finmi_bench_2201117TG_20261217_095103",
+      "createdAt": "2026-12-17T10:12:14.410133",
+      "buildMode": "profile",
+      "aiLab": true,
+      "flagProfileDefine": "server",
+      "flagOverride": null,
+      "device": {
+        "manufacturer": "Xiaomi",
+        "model": "2201117TG",
+        "device": "spes",
+        "hardware": "qcom",
+        "isEmulator": false,
+        "socManufacturer": "QTI",
+        "socModel": "SM6225",
+        "androidRelease": "13",
+        "sdkInt": 33,
+        "incremental": "V816.0.8.0.TGCMIXM",
+        "abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "cpuCores": 8,
+        "totalRamMb": 3644,
+        "pageSizeBytes": 4096,
+        "packageName": "vn.hoadoninsight.hoadon_insight",
+        "versionName": "1.0.3"
+      },
+      "suites": [
+        "2026-12-17T09:51:03.840127 ocr quick",
+        "2026-12-17T09:54:53.614331 ocr full",
+        "2026-12-17T10:12:14.380732 thermal 20"
+      ]
+    },
+    "ocr": [
+      {
+        "config": "viesvtr_int8_static (APK), 4 luồng",
+        "threads": "4",
+        "recognizer": "viesvtr_int8_static (APK)",
+        "runs": 60,
+        "errors": 0,
+        "wall_p50": 5240.0,
+        "wall_p95": 12390.6,
+        "total_p50": 5222.5,
+        "total_p95": 12374.0,
+        "det_p50": 376.0,
+        "rec_p50": 4742.5,
+        "kie_p50": 131.5,
+        "peak_rss_mb": 443.22265625,
+        "temp_start_c": 31.8,
+        "temp_end_c": 33.9,
+        "total_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "total_high_precision": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "date_acc": {
+          "k": 28,
+          "n": 30,
+          "pct": 93.33333333333333,
+          "wilson95": [
+            0.7867618227892791,
+            0.9815233646723066
+          ]
+        },
+        "seller_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        }
+      },
+      {
+        "config": "viesvtr_int8_static (APK), 1 luồng",
+        "threads": "1",
+        "recognizer": "viesvtr_int8_static (APK)",
+        "runs": 30,
+        "errors": 0,
+        "wall_p50": 12668.5,
+        "wall_p95": 27383.750000000004,
+        "total_p50": 12655.5,
+        "total_p95": 27371.100000000006,
+        "det_p50": 975.5,
+        "rec_p50": 11434.0,
+        "kie_p50": 373.0,
+        "peak_rss_mb": 397.2265625,
+        "temp_start_c": 32.8,
+        "temp_end_c": 31.5,
+        "total_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "total_high_precision": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "date_acc": {
+          "k": 28,
+          "n": 30,
+          "pct": 93.33333333333333,
+          "wilson95": [
+            0.7867618227892791,
+            0.9815233646723066
+          ]
+        },
+        "seller_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        }
+      },
+      {
+        "config": "viesvtr_int8_static (APK), 2 luồng",
+        "threads": "2",
+        "recognizer": "viesvtr_int8_static (APK)",
+        "runs": 30,
+        "errors": 0,
+        "wall_p50": 7536.5,
+        "wall_p95": 16233.200000000003,
+        "total_p50": 7524.5,
+        "total_p95": 16223.750000000004,
+        "det_p50": 539.0,
+        "rec_p50": 6826.0,
+        "kie_p50": 203.0,
+        "peak_rss_mb": 420.40234375,
+        "temp_start_c": 31.1,
+        "temp_end_c": 32.0,
+        "total_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "total_high_precision": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "date_acc": {
+          "k": 28,
+          "n": 30,
+          "pct": 93.33333333333333,
+          "wilson95": [
+            0.7867618227892791,
+            0.9815233646723066
+          ]
+        },
+        "seller_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        }
+      }
+    ],
+    "thermal": {
+      "passes": 20,
+      "first3_ms": 4497.0,
+      "last3_ms": 4399.0,
+      "drift_pct": -2.179230598176562,
+      "temp_start_c": 33.9,
+      "temp_end_c": 33.9,
+      "max_thermal_status": 0.0,
+      "elapsed_s": 89.8
+    },
+    "voice": [],
+    "chat": {}
+  }
+}

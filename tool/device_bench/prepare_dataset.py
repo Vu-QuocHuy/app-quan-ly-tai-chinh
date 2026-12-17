@@ -37,6 +37,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_IDS = ROOT / "docs" / "ai-optimization" / "data" / "ocr_latency_b0_b1.csv"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+AUDIO_EXTENSIONS = (".wav", ".m4a", ".mp3", ".aac", ".ogg", ".opus", ".amr", ".3gp", ".flac")
+QUESTIONS = ROOT / "assets" / "ai_lab" / "chat_questions_100.json"
 SAMPLE_RATE = 16000
 LABEL_COLUMNS = ("file", "total", "date", "seller")
 
@@ -46,8 +48,10 @@ LABEL_COLUMNS = ("file", "total", "date", "seller")
 # ---------------------------------------------------------------------------
 def parse_total(text: str) -> int | None:
     """Số tiền VND trong một chuỗi nhãn TOTAL_COST ("Tổng: 133.000đ" -> 133000)."""
+    # One amount is digits in groups of three ("23.600", "1 234 567"), maybe with
+    # cents. Amounts side by side ("23.600 23.600") stay separate numbers.
     best = None
-    for raw in re.findall(r"\d[\d.,\s]*\d|\d", text or ""):
+    for raw in re.findall(r"\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{2}(?!\d))?|\d+", text or ""):
         token = re.sub(r"\s", "", raw)
         token = re.sub(r"[.,]\d{2}$", "", token) if re.search(r"\d{3}[.,]\d{2}$", token) else token
         digits = re.sub(r"[.,]", "", token)
@@ -58,7 +62,10 @@ def parse_total(text: str) -> int | None:
 
 def parse_date(text: str) -> str:
     """Ngày dạng YYYY-MM-DD từ "Ngày 20/08/2020 10:20", "20-08-20"; rỗng nếu không thấy."""
-    match = re.search(r"(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2,4})", text or "")
+    # A 4-digit year wins; "18:55:02 - 09/08/2020" must not read "02 - 09/08" as a date.
+    text = text or ""
+    match = re.search(r"(?<![\d:])(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})(?!\d)", text) or re.search(
+        r"(?<![\d:])(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2})(?![\d:])", text)
     if not match:
         return ""
     day, month, year = (int(part) for part in match.groups())
@@ -184,6 +191,31 @@ def read_transcripts(path: Path) -> list[dict]:
         return rows
 
 
+def transcripts_from_questions(voice_in: Path, questions: Path = QUESTIONS) -> list[dict]:
+    """Ghi âm đặt tên theo mã câu (Q41.m4a) -> lời và tuyến lấy từ bộ 100 câu."""
+    by_id = {q["id"].upper(): q for q in json.loads(questions.read_text(encoding="utf-8"))["questions"]}
+    rows = []
+    for path in sorted(voice_in.iterdir()):
+        question = by_id.get(path.stem.upper())
+        if question and path.suffix.lower() in AUDIO_EXTENSIONS:
+            rows.append({"file": path.name, "text": question["text"],
+                         "expected_route": question.get("expected_route_b1", "")})
+    return rows
+
+
+def find_audio(voice_in: Path, name: str) -> Path | None:
+    """Tệp đúng tên, hoặc cùng tên khác đuôi (bản ghi trên điện thoại thường là .m4a)."""
+    exact = voice_in / name
+    if exact.exists():
+        return exact
+    stem = Path(name).stem
+    for ext in AUDIO_EXTENSIONS:
+        for candidate in (voice_in / f"{stem}{ext}", voice_in / f"{stem}{ext.upper()}"):
+            if candidate.exists():
+                return candidate
+    return None
+
+
 # ---------------------------------------------------------------------------
 def _find_images(folder: Path) -> dict[str, Path]:
     return {p.name: p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_EXTENSIONS}
@@ -234,15 +266,16 @@ def build(args: argparse.Namespace) -> dict:
         if args.transcripts:
             items = read_transcripts(Path(args.transcripts))
         else:
-            items = [{"file": p.name, "text": "", "expected_route": ""}
-                     for p in sorted(voice_in.glob("*.wav"))]
+            items = transcripts_from_questions(voice_in) or [
+                {"file": p.name, "text": "", "expected_route": ""}
+                for p in sorted(voice_in.iterdir()) if p.suffix.lower() in AUDIO_EXTENSIONS]
         if args.voice_limit:
             items = items[: args.voice_limit]
         status: dict[str, int] = {}
         kept = []
         for item in items:
-            source = voice_in / item["file"]
-            if not source.exists():
+            source = find_audio(voice_in, item["file"])
+            if source is None:
                 status["missing"] = status.get("missing", 0) + 1
                 continue
             target_name = Path(item["file"]).with_suffix(".wav").name
@@ -271,7 +304,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--split", help="split.jsonl của nhóm")
     parser.add_argument("--model", action="append", help="recognizer .onnx thêm (lặp lại được)")
     parser.add_argument("--voice-dir", help="thư mục ghi âm")
-    parser.add_argument("--transcripts", help="CSV file,text[,expected_route]")
+    parser.add_argument("--transcripts", help="CSV file,text[,expected_route]; bỏ trống nếu tệp đặt tên theo mã câu Q01..Q100")
     parser.add_argument("--voice-limit", type=int, default=0)
     return parser.parse_args(argv)
 

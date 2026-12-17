@@ -1,0 +1,148 @@
+{
+  "finmi_bench_2201117TG_20261217_115715.zip": {
+    "manifest": {
+      "session": "finmi_bench_2201117TG_20261217_115715",
+      "createdAt": "2026-12-17T11:57:16.047730",
+      "buildMode": "profile",
+      "aiLab": true,
+      "flagProfileDefine": "server",
+      "flagOverride": null,
+      "device": {
+        "manufacturer": "Xiaomi",
+        "model": "2201117TG",
+        "device": "spes",
+        "hardware": "qcom",
+        "isEmulator": false,
+        "socManufacturer": "QTI",
+        "socModel": "SM6225",
+        "androidRelease": "13",
+        "sdkInt": 33,
+        "incremental": "V816.0.8.0.TGCMIXM",
+        "abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "armeabi"
+        ],
+        "cpuCores": 8,
+        "totalRamMb": 3644,
+        "pageSizeBytes": 4096,
+        "packageName": "vn.hoadoninsight.hoadon_insight",
+        "versionName": "1.0.3"
+      },
+      "suites": [
+        "2026-12-17T11:57:16.044687 ocr lines"
+      ]
+    },
+    "ocr": [
+      {
+        "config": "viesvtr_int8_static (APK), 4 luồng, từng dòng",
+        "threads": "4",
+        "recognizer": "viesvtr_int8_static (APK)",
+        "runs": 30,
+        "errors": 0,
+        "wall_p50": 5243.0,
+        "wall_p95": 11082.900000000001,
+        "total_p50": 5224.0,
+        "total_p95": 11064.100000000002,
+        "det_p50": 369.5,
+        "rec_p50": 4746.0,
+        "kie_p50": 132.5,
+        "peak_rss_mb": 469.35546875,
+        "temp_start_c": 30.0,
+        "temp_end_c": 31.9,
+        "total_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "total_high_precision": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "date_acc": {
+          "k": 28,
+          "n": 30,
+          "pct": 93.33333333333333,
+          "wilson95": [
+            0.7867618227892791,
+            0.9815233646723066
+          ]
+        },
+        "seller_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        }
+      },
+      {
+        "config": "viesvtr_int8_static (APK), 4 luồng, 4 dòng song song",
+        "threads": "4",
+        "recognizer": "viesvtr_int8_static (APK)",
+        "runs": 30,
+        "errors": 0,
+        "wall_p50": 3692.5,
+        "wall_p95": 7443.6500000000015,
+        "total_p50": 3677.0,
+        "total_p95": 7422.600000000001,
+        "det_p50": 377.5,
+        "rec_p50": 3215.5,
+        "kie_p50": 128.5,
+        "peak_rss_mb": 497.2265625,
+        "temp_start_c": 33.3,
+        "temp_end_c": 33.3,
+        "total_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "total_high_precision": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        },
+        "date_acc": {
+          "k": 28,
+          "n": 30,
+          "pct": 93.33333333333333,
+          "wilson95": [
+            0.7867618227892791,
+            0.9815233646723066
+          ]
+        },
+        "seller_acc": {
+          "k": 30,
+          "n": 30,
+          "pct": 100.0,
+          "wilson95": [
+            0.8864829086095221,
+            1.0
+          ]
+        }
+      }
+    ],
+    "thermal": null,
+    "voice": [],
+    "chat": {}
+  }
+}

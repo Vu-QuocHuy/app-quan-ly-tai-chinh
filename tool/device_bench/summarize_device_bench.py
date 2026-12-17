@@ -232,7 +232,13 @@ def summarize_ocr(rows: list[dict], labels: dict[str, dict]) -> list[dict]:
             "temp_start_c": temps[0] if temps else None,
             "temp_end_c": temps[-1] if temps else None,
         }
-        scored = [(r, labels[r["file"]]) for r in items if r["file"] in labels and not r.get("error")]
+        # Accuracy counts each image once (its first good run): repeated runs of the
+        # same image are not independent samples and would narrow the Wilson interval.
+        first: dict[str, dict] = {}
+        for r in items:
+            if r["file"] in labels and not r.get("error"):
+                first.setdefault(r["file"], r)
+        scored = [(r, labels[name]) for name, r in first.items()]
         total_pairs = [(r, g) for r, g in scored if _num(g["total"])]
         date_pairs = [(r, g) for r, g in scored if g["date"]]
         seller_pairs = [(r, g) for r, g in scored if g["seller"]]
@@ -265,8 +271,22 @@ def summarize_thermal(rows: list[dict]) -> dict | None:
         "temp_start_c": temps[0] if temps else None,
         "temp_end_c": temps[-1] if temps else None,
         "max_thermal_status": max(statuses) if statuses else None,
-        "elapsed_s": _num(ok[-1].get("elapsed_s")),
+        "elapsed_s": _elapsed_total(ok),
+        "runs": max(1, sum(1 for r in rows if r.get("pass") == "1")),
     }
+
+
+def _elapsed_total(rows: list[dict]) -> float | None:
+    """Seconds over every run: `elapsed_s` restarts at pass 1 when the test is run again."""
+    total, last = 0.0, None
+    for r in rows:
+        value = _num(r.get("elapsed_s"))
+        if value is None:
+            continue
+        if last is not None and value < last:
+            total += last
+        last = value
+    return None if last is None else total + last
 
 
 def summarize_voice(rows: list[dict]) -> list[dict]:
@@ -347,6 +367,14 @@ def fmt_rate(rate: dict | None) -> str:
     return f"{rate['k']}/{rate['n']} ({fmt(rate['pct'], 1)}%; {fmt(100 * low, 1)}–{fmt(100 * high, 1)})"
 
 
+def is_emulator(manifest: dict) -> bool:
+    device = manifest.get("device", {}) or {}
+    if device.get("isEmulator") is True:
+        return True
+    text = " ".join(str(device.get(k, "")) for k in ("model", "hardware", "device")).lower()
+    return any(mark in text for mark in ("sdk_gphone", "emulator", "ranchu", "goldfish"))
+
+
 def to_markdown(summary: dict) -> str:
     out: list[str] = []
     manifest = summary["manifest"]
@@ -361,6 +389,10 @@ def to_markdown(summary: dict) -> str:
             f"Bản build: {manifest.get('buildMode', '–')}, phiên {manifest.get('session', '–')}."
         )
         out.append("")
+        if is_emulator(manifest):
+            out.append("> **Máy ảo Android.** Độ trễ, RAM và nhiệt đo trên máy ảo không đại diện cho điện thoại thật: "
+                       "chỉ dùng phiên này để kiểm tra chạy được, độ chính xác và số liệu chat.")
+            out.append("")
     if summary["ocr"]:
         out.append("#### OCR hóa đơn (ms, bỏ lượt cold start)")
         out.append("")
@@ -380,7 +412,7 @@ def to_markdown(summary: dict) -> str:
         out.append("#### Chạy liên tục (nhiệt)")
         out.append("")
         out.append(
-            f"{thermal['passes']} lượt trong {fmt(thermal['elapsed_s'], 0)} s: 3 lượt đầu {fmt(thermal['first3_ms'])} ms, "
+            f"{thermal['passes']} lượt ({thermal['runs']} lần bấm liền nhau) trong {fmt(thermal['elapsed_s'], 0)} s: 3 lượt đầu {fmt(thermal['first3_ms'])} ms, "
             f"3 lượt cuối {fmt(thermal['last3_ms'])} ms (trôi {fmt(thermal['drift_pct'], 1)}%). "
             f"Pin {fmt(thermal['temp_start_c'], 1)} → {fmt(thermal['temp_end_c'], 1)} °C, "
             f"trạng thái nhiệt cao nhất {fmt(thermal['max_thermal_status'])}."
