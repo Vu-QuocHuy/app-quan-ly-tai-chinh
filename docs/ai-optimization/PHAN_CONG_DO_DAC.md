@@ -16,7 +16,18 @@
 
 Báo cáo còn **20 ô `{{...}}`**. Các việc dưới đây lấp hết các ô đó.
 
-## 2. Thứ tự làm
+## 2. Gửi gì cho ai (TV4 làm trước khi giao việc)
+
+| Người | Nhận |
+|---|---|
+| Cả nhóm | Tài liệu này; link Drive có `finmi_ailab_supabase_profile.apk`; nhánh `feat/optimization` đã gồm PR `feat/tv4-demo-voice` |
+| TV2 | Thêm `supabase.local.json` (gửi riêng) cho C3 |
+| TV3 | Quyền vào Supabase Dashboard của dự án dev (TV3 đang giữ) |
+| TV1 | Không cần thêm gì |
+
+Sau khi kéo code mới: `git checkout feat/optimization && git pull`, rồi mới tách nhánh `feat/tvX-<việc>`.
+
+## 3. Thứ tự làm
 
 Việc ở bước sau **chờ** việc ở bước trước có ghi trong cột "Chờ". Việc không ghi "Chờ" thì làm ngay, song song.
 
@@ -26,12 +37,11 @@ BƯỚC 1 (làm ngay, song song)
   TV3  A2 Tạo 2 tài khoản demo, chạy seed, gửi bảng kết quả ┤
   TV3  A3 Gửi lý do bỏ 9Router/dự phòng cho báo cáo          │
   TV1  B1 Xác nhận MD5 tệp KIE                              │
-  TV4  D1 Push code, mở PR feat/tv4-ocr-parallel            │
+  TV4  D1 Merge PR feat/tv4-demo-voice, gửi APK và tài liệu  │
                                                             ▼
 BƯỚC 2 (sau A1, A2)
   TV4  D2 Chạy thử 40 câu, rồi đo chat 100 câu B0 rồi B1 trên Redmi
   TV4  D3 Cập nhật giá trị kỳ vọng tháng 12 (seed_expectations.json)
-  TV2  C1 Review PR feat/tv4-ocr-parallel (sau D1)
   TV1  B2 Nếu B1 sai tệp: thay tệp KIE → TV4 đo lại OCR 30 ảnh
                                                             ▼
 BƯỚC 3 (sau D2; việc của TV1 và máy ảo làm được từ bước 1)
@@ -46,7 +56,7 @@ BƯỚC 4 (khi mọi số đã có)
   Cả nhóm  E1 Soát phần mình, E2 merge PR, E3 tập demo
 ```
 
-## 3. Việc của từng người
+## 4. Việc của từng người
 
 Mỗi việc có **Chờ** (phải có gì trước) và **Xong khi** (gửi lại gì để coi là xong). Gửi kết quả vào nhóm chat và thư mục Drive "Do dac".
 
@@ -72,7 +82,8 @@ Mỗi việc có **Chờ** (phải có gì trước) và **Xong khi** (gửi l�
 - Xong khi: gửi TV4 2 đến 3 câu nêu lý do bỏ (để đưa vào Bảng 5.2 và Mục 5.2), và xác nhận migration `20261217100000_cleanup_unused_feature_flags.sql` đã áp lên dev.
 
 **A4. Thử tương thích Android 16/17, trang bộ nhớ 16 KB.** Chờ: không (cần máy đủ mạnh và tải ảnh máy ảo vài GB; ai có máy mạnh thì làm thay).
-- Tạo máy ảo Android 16 có ảnh hệ thống "16 KB page size", cài `finmi_ailab_profile.apk`, mở AI Lab → Đo trên máy → **OCR nhanh**, và mở màn Demo trước/sau chạy một ảnh.
+- Android Studio → Device Manager → tạo máy ảo Android 16 (API 36) chọn ảnh hệ thống có chữ **"16 KB Page Size"**. Cài `finmi_ailab_supabase_profile.apk` (kéo thả tệp vào cửa sổ máy ảo). Không cần đăng nhập: bấm **AI Lab** ở góc dưới.
+- Kéo thả một ảnh hóa đơn bất kỳ vào cửa sổ máy ảo (ảnh vào thư mục Download). Mở AI Lab → **Demo trước/sau: đọc hóa đơn** → **Thư viện** → chọn ảnh → **Chạy so sánh**. Thử thêm nút **Giọng nói** trong màn Chat nếu đã đăng nhập.
 - Xong khi: gửi tên ảnh máy ảo, kết quả `adb shell getconf PAGE_SIZE`, file zip phiên đo và ảnh chụp màn hình (hoặc mô tả lỗi). Dùng cho dòng máy ảo ở Bảng 2.3.
 
 ### TV1: OCR và mô hình
@@ -90,22 +101,23 @@ Mỗi việc có **Chờ** (phải có gì trước) và **Xong khi** (gửi l�
 - Thông tin bài báo hoặc kho mã gốc của VieSVTR để đưa vào tài liệu tham khảo.
 - Xong khi: gửi bảng số kèm lệnh đã chạy.
 
-**B4. Xem lại code OCR song song.** Chờ: D1 (PR đã mở).
-- Đọc `LocalReceiptOcrEngine.kt` (hàm `recognizeAll`, pool 4 luồng) trong PR `feat/tv4-ocr-parallel`. Đây là phần TV1 phụ trách nên cần TV1 đồng ý.
-- Xong khi: approve PR hoặc để lại bình luận.
+**B4. Xem lại code OCR song song.** Chờ: không.
+- Đọc `LocalReceiptOcrEngine.kt` (hàm `recognizeAll`, pool 4 luồng), đã merge qua PR #14. Đây là phần TV1 phụ trách nên cần TV1 xác nhận.
+- Xong khi: nhắn "đồng ý" hoặc mở PR sửa.
 
 ### TV2: chat
 
-**C1. Review PR `feat/tv4-ocr-parallel`.** Chờ: D1.
-- Xem phần AI Lab (màn demo, bộ đo), script `pull_voice.py` và cách chấm giọng nói mới.
-- Xong khi: approve hoặc bình luận.
+**C1. Đọc lại phần chat trong PR đã merge.** Chờ: D1.
+- Xem nhanh màn demo, `pull_voice.py` và cách chấm giọng nói mới trong PR `feat/tv4-demo-voice`; góp ý nếu thấy sai. Không chặn ai.
 
 **C2. Phân tích câu chat trả lời sai.** Chờ: D2 (TV4 gửi file zip chat).
 - Lọc các dòng `contains_expected=false` trong `chat_100.csv`, phân loại: do định tuyến, do mô hình, hay do dữ liệu mẫu.
 - Xong khi: gửi bảng ngắn: mã câu, B0 hay B1, nguyên nhân, đề xuất sửa nếu có.
 
 **C3. Chạy thử demo web B0/B1 cho buổi báo cáo.** Chờ: A1, A2.
-- Theo [tool/demo/README.md](../../tool/demo/README.md): bản B0 cổng 8080, B1 cổng 8081, mỗi bản đăng nhập một tài khoản demo, mở `tool/demo/controller/index.html` và `metrics.html`.
+- Cần: `config/supabase.local.json` (TV4 gửi riêng), Flutter, Python, Chrome.
+- Chạy `powershell -File tool/run_dual_instances.ps1 -Metrics` ở thư mục gốc repo: mở bản B0 (cổng 8080), B1 (cổng 8081), trang điều khiển `http://localhost:8090/` và trang số liệu `metrics.html`. Chờ hai bản biên dịch xong rồi tải lại trang.
+- Đăng nhập `demo-b0@...` ở khung B0, `demo-b1@...` ở khung B1 (xem [tool/demo/README.md](../../tool/demo/README.md)), gửi cùng một câu từ trang điều khiển.
 - Xong khi: gửi ảnh chụp hai bản trả lời cùng một câu, kèm độ trễ và token. Nếu không chạy được thì ghi rõ lỗi để cả nhóm quyết định chỉ demo trên điện thoại.
 
 **C4 (nên làm nếu kịp). Đổi số đọc thành chữ số sau nhận dạng giọng nói.** Chờ: không.
@@ -114,7 +126,7 @@ Mỗi việc có **Chờ** (phải có gì trước) và **Xong khi** (gửi l�
 
 ### TV4: Dương (giữ Redmi, tổng hợp báo cáo)
 
-**D1. Commit, push và mở PR `feat/tv4-ocr-parallel` → `feat/optimization`.** Chờ: không.
+**D1. Merge PR `feat/tv4-demo-voice` → `feat/optimization`, gửi tệp theo mục 2.** Chờ: không.
 
 **D2. Đo chat B0/B1 trên Redmi.** Chờ: A1, A2.
 1. Đăng nhập bằng `demo-b1@...` trên Redmi, chờ đồng bộ xong.
@@ -135,29 +147,30 @@ Mỗi việc có **Chờ** (phải có gì trước) và **Xong khi** (gửi l�
 - **E2. Merge:** các PR vào `feat/optimization` sau khi có người review; thống nhất về commit revert `0b29cc3` trên `main` trước khi gộp `feat/optimization` vào `main`.
 - **E3. Tập demo:** OCR trước/sau trên Redmi (chiếu bằng `scrcpy`, bật chế độ máy bay), chat B0/B1 trên web (nếu C3 chạy được), nhập giọng nói trực tiếp.
 
-## 4. Tóm tắt theo người
+## 5. Tóm tắt theo người
 
 | Người | Làm ngay | Làm sau |
 |---|---|---|
 | TV1 | B1 MD5 KIE, B3 số mô hình | B2 thay tệp (nếu sai), B4 review code OCR, E1 |
-| TV2 | C4 (nếu kịp) | C1 review PR, C2 phân tích câu sai, C3 demo web, E1 |
+| TV2 | C1 đọc lại PR, C4 (nếu kịp) | C2 phân tích câu sai, C3 demo web, E1 |
 | TV3 | A1 deploy server, A2 tài khoản demo, A3 ghi chú bỏ 9Router, A4 máy ảo 16 KB | E1 |
-| TV4 | D1 mở PR | D2 đo chat, D3 giá trị kỳ vọng, D4 điền báo cáo, E3 |
+| TV4 | D1 merge PR, gửi tệp | D2 đo chat, D3 giá trị kỳ vọng, D4 điền báo cáo, E3 |
 
-## 5. Tệp và quy ước
+## 6. Tệp và quy ước
 
 | Tệp | Dùng cho | Lấy ở đâu |
 |---|---|---|
-| `finmi_ailab_supabase_profile.apk` | Mọi việc: đăng nhập, chat, AI Lab, đo trên máy, màn demo | Drive nhóm (không đưa lên git) |
-| `finmi_ailab_profile.apk` | Đo trên máy, không cần đăng nhập (dùng cho A4 nếu không muốn đăng nhập) | Drive nhóm |
-| `config/supabase.local.json` | Build APK có đăng nhập | Gửi riêng, **không commit** |
+| `finmi_ailab_supabase_profile.apk` | Mọi việc trên Android: đăng nhập, chat, AI Lab, đo trên máy, màn demo. Chạy trên máy thật và máy ảo; AI Lab dùng được cả khi chưa đăng nhập | Drive nhóm (không đưa lên git) |
+| `config/supabase.local.json` | Chạy bản web (C3) hoặc tự build APK | Gửi riêng, **không commit** |
+
+Bản `finmi_ailab_profile.apk` cũ (không đăng nhập) không cần dùng nữa.
 
 - **Kết quả đo:** file zip do app tạo, đổi tên `finmi_bench_<TVx>_<máy>.zip`, để vào thư mục Drive "Do dac". Không sửa nội dung trong zip.
 - **Code:** nhánh `feat/tvX-<việc>` tách từ `feat/optimization`, PR vào `feat/optimization`. Không đẩy thẳng vào `main`.
 - **Bí mật:** không commit `config/supabase.local.json`, khóa API, `.env`; mật khẩu tài khoản demo chỉ gửi riêng.
 - **Máy ảo:** số độ trễ, RAM, nhiệt trên máy ảo không dùng cho báo cáo (CPU máy ảo là CPU máy tính); độ đúng, chat, tương thích thì dùng được.
 
-## 6. Lỗi hay gặp
+## 7. Lỗi hay gặp
 
 | Hiện tượng | Cách xử lý |
 |---|---|
