@@ -7,6 +7,7 @@ import '../ai_lab_config.dart';
 import 'ai_lab_banner.dart';
 import 'ai_lab_control_panel.dart';
 import 'ai_lab_counters.dart';
+import 'ai_lab_ocr_demo_screen.dart';
 
 /// Lớp phủ AI Lab (chỉ debug). Khi tắt trả nguyên [child]. Khi bật là một
 /// [Stack] phủ lên [child]: banner (không nhận tap) và một panel thu gọn ở góc
@@ -60,6 +61,16 @@ class AiLabOverlay extends StatelessWidget {
             type: MaterialType.transparency,
             child: _AiLabPanel(),
           ),
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: AiLabOcrDemo.visible,
+          builder: (context, visible, _) => visible
+              ? Positioned.fill(
+                  child: AiLabOcrDemoScreen(
+                    onClose: () => AiLabOcrDemo.visible.value = false,
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
       ],
     );

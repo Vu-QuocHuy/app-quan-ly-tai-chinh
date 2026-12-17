@@ -186,6 +186,82 @@ def extract_amounts(text: str) -> list[int]:
     return numbers
 
 
+_UNITS = ("không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín")
+_DATE = re.compile(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b")
+
+
+def _read_below_1000(n: int, full: bool) -> list[str]:
+    """Đọc 0..999; full=True khi nhóm này đứng sau nhóm lớn hơn (đọc cả "không trăm")."""
+    hundreds, tens, units = n // 100, n // 10 % 10, n % 10
+    words: list[str] = []
+    if hundreds or full:
+        words += [_UNITS[hundreds], "trăm"]
+    if tens == 0:
+        if units and words:
+            words.append("linh")
+        if units:
+            words.append(_UNITS[units])
+        return words
+    if tens == 1:
+        words.append("mười")
+    else:
+        words += [_UNITS[tens], "mươi"]
+    if units == 1 and tens > 1:
+        words.append("mốt")
+    elif units == 5:
+        words.append("lăm")
+    elif units:
+        words.append(_UNITS[units])
+    return words
+
+
+def number_words(n: int) -> str:
+    """35000 -> "ba mươi lăm nghìn"; 2026 -> "hai nghìn không trăm hai mươi sáu"."""
+    if n == 0:
+        return "không"
+    words: list[str] = []
+    groups = []
+    while n:
+        groups.append(n % 1000)
+        n //= 1000
+    names = ("", "nghìn", "triệu", "tỷ")
+    for index in range(len(groups) - 1, -1, -1):
+        group = groups[index]
+        if group == 0:
+            continue
+        words += _read_below_1000(group, full=bool(words))
+        if names[index]:
+            words.append(names[index])
+    return " ".join(words)
+
+
+def spoken_form(text: str) -> str:
+    """Viết số trong câu gốc thành chữ như khi đọc, để chấm WER với bản nhận dạng:
+    "35k" -> "ba mươi lăm nghìn", "10 triệu", "320.000đ" -> "... nghìn đồng",
+    "05/11/2026" -> "năm tháng mười một năm hai nghìn không trăm hai mươi sáu"."""
+    def date(match: re.Match) -> str:
+        parts = [int(x) for x in match.group(0).split("/")]
+        out = f"{number_words(parts[0])} tháng {number_words(parts[1])}"
+        return out + (f" năm {number_words(parts[2])}" if len(parts) > 2 else "")
+
+    text = _DATE.sub(date, text or "")
+
+    def amount(match: re.Match) -> str:
+        value = int(re.sub(r"[.,]", "", match.group(1)))
+        suffix = (match.group(2) or "").lower()
+        scale = {"k": " nghìn", "tr": " triệu", "đ": " đồng"}.get(suffix, f" {suffix}" if suffix else "")
+        return number_words(value) + scale
+
+    return re.sub(r"(\d{1,3}(?:[.,]\d{3})+|\d+)(k|tr|đ)?(?![\w])", amount, text, flags=re.IGNORECASE)
+
+
+def money_amounts(text: str, *, reference: bool) -> list[int]:
+    """Số tiền (từ 1.000) trong câu; ở câu gốc bỏ ngày tháng trước khi đọc."""
+    if reference:
+        text = _DATE.sub(" ", text or "")
+    return sorted(v for v in extract_amounts(text) if v >= 1000)
+
+
 # ---------------------------------------------------------------------------
 # Các bảng
 # ---------------------------------------------------------------------------
@@ -299,21 +375,26 @@ def summarize_voice(rows: list[dict]) -> list[dict]:
         totals = [v for r in ok if (v := _num(r["total_ms"])) is not None]
         audio = sum(_num(r["audio_ms"]) or 0 for r in ok)
         word_edits = word_count = char_edits = char_count = 0
+        raw_edits = raw_count = 0
         num_n = num_ok = 0
         route_n = route_ok = expected_n = expected_ok = 0
         for r in items:
             if r.get("error"):
                 continue
-            ref, hyp = norm_transcript(r.get("reference", "")), norm_transcript(r.get("hypothesis", ""))
+            raw = norm_transcript(r.get("reference", ""))
+            ref = norm_transcript(spoken_form(r.get("reference", "")))
+            hyp = norm_transcript(r.get("hypothesis", ""))
             if ref:
+                raw_edits += _levenshtein(raw.split(), hyp.split())
+                raw_count += len(raw.split())
                 word_edits += _levenshtein(ref.split(), hyp.split())
                 word_count += len(ref.split())
                 char_edits += _levenshtein(ref, hyp)
                 char_count += len(ref)
-                amounts = extract_amounts(r["reference"])
+                amounts = money_amounts(r["reference"], reference=True)
                 if amounts:
                     num_n += 1
-                    num_ok += sorted(amounts) == sorted(extract_amounts(r["hypothesis"]))
+                    num_ok += amounts == money_amounts(r["hypothesis"], reference=False)
                 route_n += 1
                 route_ok += r.get("route_hypothesis") == r.get("route_reference")
             if r.get("expected_route"):
@@ -328,6 +409,7 @@ def summarize_voice(rows: list[dict]) -> list[dict]:
             "rtf": sum(totals) / audio if audio else None,
             "wer_pct": 100.0 * word_edits / word_count if word_count else None,
             "cer_pct": 100.0 * char_edits / char_count if char_count else None,
+            "wer_raw_pct": 100.0 * raw_edits / raw_count if raw_count else None,
             "amount_match": _rate(num_ok, num_n),
             "route_same_as_reference": _rate(route_ok, route_n),
             "route_expected": _rate(expected_ok, expected_n),
@@ -421,12 +503,15 @@ def to_markdown(summary: dict) -> str:
     if summary["voice"]:
         out.append("#### Giọng nói (ms, bỏ lượt cold start)")
         out.append("")
-        out.append("| Luồng encoder | Đoạn | Lỗi | p50 | p95 | RTF | WER % | CER % | Khớp số tiền | Tuyến giống câu gốc | Tuyến đúng kỳ vọng | RAM đỉnh (MB) |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+        out.append("WER/CER chấm sau khi đọc số trong câu gốc thành chữ (35k -> ba mươi lăm nghìn); "
+                   "cột \"chưa đọc số\" là so nguyên văn. Khớp số tiền chỉ xét số từ 1.000, bỏ ngày tháng.")
+        out.append("")
+        out.append("| Luồng encoder | Đoạn | Lỗi | p50 | p95 | RTF | WER % | CER % | WER % chưa đọc số | Khớp số tiền | Tuyến giống câu gốc | Tuyến đúng kỳ vọng | RAM đỉnh (MB) |")
+        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for r in summary["voice"]:
             out.append(
                 f"| {r['threads']} | {r['clips']} | {r['errors']} | {fmt(r['total_p50'])} | {fmt(r['total_p95'])} "
-                f"| {fmt(r['rtf'], 3)} | {fmt(r['wer_pct'], 1)} | {fmt(r['cer_pct'], 1)} | {fmt_rate(r['amount_match'])} "
+                f"| {fmt(r['rtf'], 3)} | {fmt(r['wer_pct'], 1)} | {fmt(r['cer_pct'], 1)} | {fmt(r['wer_raw_pct'], 1)} | {fmt_rate(r['amount_match'])} "
                 f"| {fmt_rate(r['route_same_as_reference'])} | {fmt_rate(r['route_expected'])} | {fmt(r['peak_rss_mb'])} |"
             )
         out.append("")

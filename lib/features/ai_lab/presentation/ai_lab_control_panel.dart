@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_tokens.dart';
-import '../../../core/monitoring/ai_lab_store.dart';
 import '../application/ai_lab_actions.dart';
 import 'ai_lab_batch_section.dart';
 import 'ai_lab_device_bench_section.dart';
 import 'ai_lab_flags_section.dart';
+import 'ai_lab_ocr_demo_screen.dart';
 
 /// Câu hỏi mẫu cho các cảnh demo (đúng từng chữ theo runbook).
 const aiLabPresetQuestions = [
@@ -65,6 +65,13 @@ class AiLabControlPanel extends ConsumerWidget {
         const AiLabBatchSection(),
         const SizedBox(height: AppSpacing.sm),
         const AiLabDeviceBenchSection(),
+        const SizedBox(height: AppSpacing.sm),
+        FilledButton.icon(
+          key: const ValueKey('ai-lab-open-ocr-demo'),
+          onPressed: () => AiLabOcrDemo.visible.value = true,
+          icon: const Icon(Icons.compare_arrows),
+          label: const Text('Demo trước/sau: đọc hóa đơn'),
+        ),
         const SizedBox(height: AppSpacing.sm),
         Align(
           alignment: Alignment.centerRight,
