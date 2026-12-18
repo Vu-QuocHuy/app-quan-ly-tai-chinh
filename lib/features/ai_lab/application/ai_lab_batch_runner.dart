@@ -140,16 +140,34 @@ class AiLabBatchRunner {
   /// Breather between two questions so the chat screen can settle.
   final Duration pause;
 
+  /// Asks every question [repeats] times.
+  ///
+  /// Write questions run after every read question (all repeats), keeping
+  /// their own order: a write changes the data that the reads are checked
+  /// against, so asking "Chi 120k tiền xăng" before "Tháng này chi bao
+  /// nhiêu?" would make a correct answer look wrong.
   Stream<AiLabBatchRow> run({
     required List<AiLabQuestion> questions,
     int repeats = 1,
   }) async* {
+    final reads = [
+      for (final q in questions)
+        if (q.group != 'write') q,
+    ];
+    final writes = [
+      for (final q in questions)
+        if (q.group == 'write') q,
+    ];
     var first = true;
-    for (var run = 1; run <= repeats; run++) {
-      for (final question in questions) {
-        if (!first && pause > Duration.zero) await Future<void>.delayed(pause);
-        first = false;
-        yield await _measure(question, run);
+    for (final block in [reads, writes]) {
+      for (var run = 1; run <= repeats; run++) {
+        for (final question in block) {
+          if (!first && pause > Duration.zero) {
+            await Future<void>.delayed(pause);
+          }
+          first = false;
+          yield await _measure(question, run);
+        }
       }
     }
   }

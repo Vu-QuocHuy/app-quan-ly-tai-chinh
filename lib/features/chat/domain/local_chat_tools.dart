@@ -33,8 +33,18 @@ class LocalChatTools {
     return _repository.watchCategories().first;
   }
 
-  Future<InvoicePage> recentTransactions({int limit = 10}) {
-    return _repository.fetchInvoicePage(limit: limit);
+  /// Most recent invoices by their own date (`issuedAt`, else `createdAt`),
+  /// newest first. The repository pages by `updatedAt`, which puts an old
+  /// invoice first right after a sync or an edit.
+  Future<InvoicePage> recentTransactions({int limit = 10}) async {
+    DateTime dateOf(InvoiceEntity invoice) =>
+        invoice.issuedAt ?? invoice.createdAt;
+    final items = [...await _repository.watchInvoiceSummaries().first]
+      ..sort((a, b) => dateOf(b).compareTo(dateOf(a)));
+    return InvoicePage(
+      items: items.take(limit).toList(growable: false),
+      hasMore: items.length > limit,
+    );
   }
 
   Future<InvoicePage> searchTransactions({

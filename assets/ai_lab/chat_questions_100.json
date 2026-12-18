@@ -141,14 +141,14 @@
       "id": "Q15",
       "group": "reasoning",
       "text": "Gợi ý cách tiết kiệm cho tháng sau",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true
     },
     {
       "id": "Q16",
       "group": "reasoning",
       "text": "Phân tích thói quen chi tiêu của tôi",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true
     },
     {
@@ -169,7 +169,7 @@
       "id": "Q19",
       "group": "reasoning",
       "text": "How can I save more money?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true,
       "note": "Từ 'save' nằm trong danh sách từ khóa ghi nên đi đường lệnh (bảo thủ)."
     },
@@ -269,7 +269,7 @@
       "id": "Q32",
       "group": "ambiguous",
       "text": "Tôi chi 35k cho cà phê là nhiều hay ít?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true,
       "note": "Có số tiền nên không bao giờ trả lời cục bộ."
     },
@@ -594,14 +594,14 @@
       "id": "Q67",
       "group": "reasoning",
       "text": "Đánh giá giúp tôi tình hình tài chính tháng này",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true
     },
     {
       "id": "Q68",
       "group": "reasoning",
       "text": "Làm thế nào để tiết kiệm 2 triệu mỗi tháng?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true
     },
     {
@@ -762,7 +762,7 @@
       "id": "Q91",
       "group": "ambiguous",
       "text": "Tháng này mua sữa hết bao nhiêu?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "note": "'sữa' bỏ dấu thành 'sua' (sửa) nên đi đường lệnh (bảo thủ).",
       "manual_review": true
     },
@@ -770,7 +770,7 @@
       "id": "Q92",
       "group": "ambiguous",
       "text": "Tiền chuyển khoản tháng này bao nhiêu?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "note": "Có 'chuyen' trong danh sách từ khóa ghi.",
       "manual_review": true
     },
@@ -787,7 +787,7 @@
       "id": "Q94",
       "group": "ambiguous",
       "text": "Tôi đã nhập bao nhiêu hóa đơn tháng này?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "note": "'nhập' thật sự là động từ ghi nên đi đường lệnh.",
       "manual_review": true
     },
@@ -803,7 +803,7 @@
       "id": "Q96",
       "group": "ambiguous",
       "text": "Tháng này đóng tiền nhà chưa?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "note": "'dong tien' nằm trong từ khóa ghi.",
       "manual_review": true
     },

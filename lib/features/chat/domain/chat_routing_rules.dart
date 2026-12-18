@@ -146,11 +146,83 @@ abstract final class ChatRoutingRules {
     return _writeMarkers.any(masked.contains);
   }
 
+  /// Advice or analysis requests: read-only even without "?" and even when
+  /// they quote an amount ("Tôi chi 35k cà phê là nhiều hay ít?").
+  static const _adviceMarkers = [
+    ' goi y ',
+    ' phan tich ',
+    ' danh gia ',
+    ' lam the nao ',
+    ' lam sao ',
+    ' co nen ',
+    ' tu van ',
+    ' nhieu hay it ',
+    ' hop ly khong ',
+    ' how can ',
+    ' how do ',
+    ' should i ',
+    ' what should ',
+    ' why ',
+  ];
+
+  /// A sentence that starts with one of these is an instruction, whatever
+  /// else it contains ("Ghi nhận giúp tôi tháng này chi bao nhiêu").
+  static const _imperativeStarts = [
+    ' ghi ',
+    ' them ',
+    ' tao ',
+    ' luu ',
+    ' xoa ',
+    ' sua ',
+    ' cap nhat ',
+    ' dat ',
+    ' huy ',
+    ' nhap ',
+    ' nhac ',
+    ' gop ',
+    ' record ',
+    ' add ',
+    ' log ',
+    ' create ',
+    ' save ',
+    ' delete ',
+    ' remove ',
+    ' update ',
+    ' set ',
+    ' cancel ',
+  ];
+
+  static bool _startsImperative(String padded) =>
+      _imperativeStarts.any(padded.startsWith);
+
+  /// `true` for advice / analysis requests ([_adviceMarkers]).
+  static bool isAdviceQuestion(String question) {
+    final padded = ' ${normalize(question)} ';
+    return !_startsImperative(padded) && _adviceMarkers.any(padded.contains);
+  }
+
   /// H2: `true` when [question] is a read-only question, so the
   /// `assistant_command` interpretation call can be skipped safely.
+  ///
+  /// Without diacritics some nouns look like write verbs: "mua sữa" →
+  /// "sua" (sửa = edit), "chuyển khoản" → "chuyen", "nhập bao nhiêu hóa
+  /// đơn" → "nhap". A sentence that asks for an amount ("bao nhiêu") or a
+  /// yes/no ("…chưa?") and quotes no amount is a question unless it starts
+  /// with an instruction.
   static bool isReadOnlyQuestion(String question) {
     final padded = ' ${normalize(question)} ';
     if (padded.trim().isEmpty) return false;
+    final imperative = _startsImperative(padded);
+    if (!imperative && _adviceMarkers.any(padded.contains)) return true;
+    final asksAmount = padded.contains(' bao nhieu ');
+    final asksYesNo =
+        question.trim().endsWith('?') &&
+        RegExp(r' (chua|khong) $').hasMatch(padded);
+    if (!imperative &&
+        (asksAmount || asksYesNo) &&
+        !_amountPattern.hasMatch(padded)) {
+      return true;
+    }
     if (_hasWriteMarker(padded)) return false;
     if (_amountPattern.hasMatch(padded)) return false;
     final endsAsQuestion =

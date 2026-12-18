@@ -105,6 +105,7 @@ void main() {
     );
 
     expect(budget.text, contains('80.0%'));
+    expect(budget.text, contains('Còn lại 200.000'));
     expect(recent.text, contains('Cửa hàng A'));
     expect(search.text, contains('Cửa hàng A'));
     expect(spendingSearch.text, contains('Cửa hàng A'));
@@ -265,6 +266,61 @@ void main() {
         ('recent_invoice_1_amount_minor_vnd', '350000'),
       ]),
     );
+  });
+  test('recent invoices follow the invoice date, not the last edit', () async {
+    // Seeded / synced in bulk: the October invoice is written last.
+    final newest = _invoice('n', 'Hóa đơn mới', 640000, DateTime(2026, 12, 24));
+    final older = _invoice(
+      'o',
+      'Hóa đơn tháng 10',
+      960000,
+      DateTime(2026, 10, 23),
+    );
+    await repository.saveInvoice(newest);
+    await repository.saveInvoice(
+      InvoiceEntity(
+        id: older.id,
+        sellerName: older.sellerName,
+        currencyCode: 'VND',
+        subtotalMinor: older.totalMinor,
+        taxMinor: 0,
+        totalMinor: older.totalMinor,
+        sourceType: InvoiceSourceType.manual,
+        status: InvoiceStatus.confirmed,
+        categoryId: 'food',
+        issuedAt: older.issuedAt,
+        createdAt: DateTime(2026, 12, 25),
+        updatedAt: DateTime(2026, 12, 25),
+      ),
+    );
+
+    final reply = await LocalChatAssistant(
+      repository,
+      incomes,
+    ).answer('Liệt kê hóa đơn gần đây');
+
+    expect(
+      reply.text.indexOf('Hóa đơn mới'),
+      lessThan(reply.text.indexOf('Hóa đơn tháng 10')),
+    );
+  });
+
+  test('budget answer says what is left or how much it is over', () async {
+    final date = DateTime(2026, 8, 12);
+    await repository.saveInvoice(_invoice('b-1', 'Cửa hàng A', 1200000, date));
+    await repository.saveBudget(
+      const BudgetEntity(
+        id: '2026-08-food',
+        monthKey: '2026-08',
+        categoryId: 'food',
+        limitMinor: 1000000,
+      ),
+    );
+    final reply = await LocalChatAssistant(
+      repository,
+      incomes,
+    ).answer('Ngân sách tháng 8/2026 còn bao nhiêu?');
+    expect(reply.text, contains('Đã vượt 200.000'));
   });
 }
 

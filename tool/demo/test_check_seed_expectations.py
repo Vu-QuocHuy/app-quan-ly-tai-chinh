@@ -151,7 +151,10 @@ class SeedConsistencyTest(unittest.TestCase):
 
     def test_budget_limit_and_progress_band(self):
         limit = sum(self.budgets.values())
-        self.assertEqual(vnd(limit), self.expectations["budget_remaining_current"])
+        self.assertEqual(vnd(limit), "12.000.000")
+        self.assertEqual(
+            vnd(limit - self.total("c")), self.expectations["budget_remaining_current"]
+        )
         progress = self.total("c") / limit
         self.assertTrue(0.8 <= progress < 1.0)  # "chạm mức x% ngân sách" branch
 

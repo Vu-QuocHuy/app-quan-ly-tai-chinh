@@ -101,12 +101,12 @@ và chuẩn hóa mọi khoảng trắng (NBSP, NNBSP) về dấu cách.
 | `expense_total_previous` | `9.315.000` | Q06 | tổng tháng trước (14 dòng `p`) |
 | `expense_total_2026_10` | `10.545.000` | Q12 | phụ thuộc tháng chạy: tháng 10/2026 là `q` khi chạy trong 12/2026 (bằng tháng này), là `p` khi chạy trong 11/2026 (9.315.000) |
 | `income_total_current` | `18.500.000` | Q02, Q30, Q31, Q34 | 15.000.000 lương + 3.500.000 thưởng, tháng này |
-| `budget_remaining_current` | `12.000.000` | Q03 | tổng hạn mức tháng này. **App không in số còn lại** (chỉ "Đã chi A trên tổng ngân sách B (x%)"); còn lại = 1.455.000, nhưng giá trị kỳ vọng dùng B để câu cục bộ cũng đạt |
+| `budget_remaining_current` | `1.455.000` | Q03 | số còn lại = tổng hạn mức 12.000.000 − chi tháng này 10.545.000. Câu trả lời cục bộ in thêm dòng "Còn lại …" (trước đây chỉ in "Đã chi A trên tổng ngân sách B" nên kỳ vọng phải dùng B, làm câu đúng của bản gốc bị chấm sai) |
 | `top_category_current` | `4.265.000` | Q05 | Ăn uống là danh mục lớn nhất (tiếp theo Tiện ích 3.220.000, Mua sắm 1.500.000) |
 | `debt_creditors` | `Anh Minh` | Q04, Q33 | **khoản nợ nằm trên thiết bị, SQL không nạp được**: tạo tay theo mục 8 |
 | `recurring_list` | `Thuê nhà` | Q08 | khoản chi định kỳ lớn nhất theo engine (Thuê nhà 3.000.000, Netflix 260.000, FPT Internet 220.000; mỗi tháng cùng ngày, cùng số tiền) |
 | `anomaly_summary` | `540.000` | Q09 | Highlands Coffee 540.000 ₫, "Cao hơn khoảng 9.0 lần mức trung bình trước đây" (4 lần cũ cùng 60.000); là bất thường duy nhất |
-| `recent_invoices_first` | `The Pizza Company` | Q10 | dòng chèn cuối cùng nên có `updated_at` mới nhất (xem rủi ro 3 ở mục 9) |
+| `recent_invoices_first` | `The Pizza Company` | Q10 | hóa đơn có ngày muộn nhất (ngày 24 tháng này); chat sắp "gần đây" theo ngày hóa đơn. Trước đây sắp theo `updated_at` nên sau khi seed, hóa đơn tháng 10 (chèn cuối) đứng đầu |
 
 ### Khóa MANUAL và lý do
 

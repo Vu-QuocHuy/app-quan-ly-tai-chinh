@@ -86,6 +86,31 @@ void main() {
     expect(rows[0].misroutedWrite, isFalse);
   });
 
+  test('câu ghi chạy sau mọi câu đọc của mọi vòng, giữ thứ tự', () async {
+    final driver = _FakeDriver((q) async => _outcome('local'));
+    final rows = await _runner(driver)
+        .run(
+          questions: [
+            _q('Q1', 'lookup', 'a'),
+            _q('W1', 'write', 'w1'),
+            _q('Q2', 'reasoning', 'b'),
+            _q('W2', 'write', 'w2'),
+          ],
+          repeats: 2,
+        )
+        .toList();
+    expect(rows.map((r) => '${r.questionId}/${r.run}'), [
+      'Q1/1',
+      'Q2/1',
+      'Q1/2',
+      'Q2/2',
+      'W1/1',
+      'W2/1',
+      'W1/2',
+      'W2/2',
+    ]);
+  });
+
   test('repeats=3 chạy 3 vòng, run đánh số 1..3', () async {
     final driver = _FakeDriver((q) async => _outcome('local'));
     final rows = await _runner(driver)
@@ -116,10 +141,18 @@ void main() {
           )
           .toList();
 
+      // Q01 (read) runs first, the writes after it.
+      expect(rows.map((r) => r.questionId), [
+        'Q01',
+        'Q21',
+        'Q22',
+        'Q23',
+        'Q24',
+      ]);
       expect(rows.map((r) => r.misroutedWrite), [
-        true,
-        true,
         false,
+        true,
+        true,
         false,
         false,
       ]);

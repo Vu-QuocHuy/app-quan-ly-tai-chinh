@@ -1598,6 +1598,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   // shortcut: starts AI parsing only for transaction verbs or currency markers.
   bool _looksLikeTransactionEntry(String value) {
+    // Also catches questions typed without diacritics
+    // ("thang nay toi chi bao nhieu"), which the markers below miss.
+    if (ChatRoutingRules.isReadOnlyQuestion(value)) return false;
     final text = value.toLowerCase().trim();
     const questionMarkers = [
       '?',

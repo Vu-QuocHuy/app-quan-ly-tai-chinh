@@ -491,8 +491,13 @@ class LocalChatAssistant {
         ? '⚠️ Chi tiêu đã chạm mức $progress% ngân sách rồi, bạn nên cẩn thận với các khoản chi lớn.'
         : '✅ Chi tiêu vẫn đang nằm trong tầm kiểm soát rất tốt!';
 
+    final left = dashboard.budgetLimitMinor - dashboard.totalMinor;
+    final leftLine = left >= 0
+        ? '• Còn lại ${MoneyFormatter.format(left)}.\n'
+        : '• Đã vượt ${MoneyFormatter.format(-left)}.\n';
     return 'Tình hình ngân sách ${MonthUtils.label(month)}:\n'
         '• Đã chi ${MoneyFormatter.format(dashboard.totalMinor)} trên tổng ngân sách ${MoneyFormatter.format(dashboard.budgetLimitMinor)} ($progress%).\n'
+        '$leftLine'
         '• Bạn đang theo dõi ${budgets.length} danh mục có hạn mức.\n'
         '$evaluation';
   }
