@@ -77,6 +77,7 @@ const ocrBenchColumns = [
 ];
 
 const voiceBenchColumns = [
+  'model',
   'threads',
   'file',
   'pass',
@@ -340,7 +341,12 @@ class DeviceBenchRunner {
       await Future<void>.delayed(cooldown);
       await backend.resetPeak();
       for (var i = 0; i < warmupRuns && !_cancelled; i++) {
-        yield BenchProgress('voice', done, total, 'Khởi động: $threads luồng');
+        yield BenchProgress(
+          'voice',
+          done,
+          total,
+          'Khởi động FP32: $threads luồng',
+        );
         try {
           await backend.stt(clips[i % clips.length].path, threads: threads);
         } on Object {
@@ -350,7 +356,12 @@ class DeviceBenchRunner {
       for (final clip in clips) {
         if (_cancelled) return;
         final name = benchFileName(clip);
-        yield BenchProgress('voice', done, total, '$threads luồng: $name');
+        yield BenchProgress(
+          'voice',
+          done,
+          total,
+          'FP32, $threads luồng: $name',
+        );
         SttBenchRun? run;
         Object? error;
         try {
@@ -363,6 +374,7 @@ class DeviceBenchRunner {
         final reference = transcripts[name]?['text'] ?? '';
         final audioMs = response?.audioMs ?? 0;
         await session.appendRow('voice.csv', voiceBenchColumns, [
+          response?.modelName ?? 'silero_vad+zipformer_30m_vi_fp32',
           threads,
           name,
           1,

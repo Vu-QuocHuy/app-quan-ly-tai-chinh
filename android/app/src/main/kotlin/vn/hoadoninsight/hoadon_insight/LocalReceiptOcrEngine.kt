@@ -306,7 +306,6 @@ class LocalReceiptOcrEngine(
         if (pool == null || crops.count { it != null } < 2) {
             return crops.map { crop ->
                 if (crop == null) Pair("", 0.0) else {
-                    checkCancelled()
                     recognizeCrop(crop)
                 }
             }
@@ -314,7 +313,6 @@ class LocalReceiptOcrEngine(
         val futures: List<Future<Pair<String, Double>>?> = crops.map { crop ->
             crop?.let {
                 pool.submit<Pair<String, Double>> {
-                    checkCancelled()
                     recognizeCrop(it)
                 }
             }
@@ -334,12 +332,13 @@ class LocalReceiptOcrEngine(
     /** Recognizes (and recycles) one crop; tall crops are turned 90 deg clockwise first. Text is trimmed and NFC-normalized. */
     private fun recognizeCrop(source: Bitmap): Pair<String, Double> {
         var crop = source
-        if (crop.height > crop.width * 1.5f) {
-            val rotated = rotateBitmap(crop, 90)
-            if (rotated !== crop) crop.recycle()
-            crop = rotated
-        }
         try {
+            checkCancelled()
+            if (crop.height > crop.width * 1.5f) {
+                val rotated = rotateBitmap(crop, 90)
+                if (rotated !== crop) crop.recycle()
+                crop = rotated
+            }
             val (text, conf) = runRecognition(crop)
             return Pair(Normalizer.normalize(text.trim(), Normalizer.Form.NFC), conf)
         } finally {

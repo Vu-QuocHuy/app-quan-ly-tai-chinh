@@ -31,7 +31,7 @@ data class LocalSpeechResult(
 /**
  * 100% offline Android ONNX Speech-to-Text + Neural VAD engine:
  *   1) Silero VAD v5 (`voice/silero_vad.onnx`, 2.10 MB) — trims leading/trailing silence & skips empty clips
- *   2) Zipformer-30M-RNNT-6000h INT8 (per-channel QInt8 reduce-range, 29.02 MB total):
+ *   2) Zipformer-30M-RNNT-6000h (INT8 for the app; FP32 can be selected by device benchmark):
  *      - `voice/zipformer_encoder_int8.onnx` (26.77 MB)
  *      - `voice/zipformer_decoder_int8.onnx` (1.25 MB)
  *      - `voice/zipformer_joiner_int8.onnx`  (1.00 MB)
@@ -42,6 +42,7 @@ data class LocalSpeechResult(
 class LocalSpeechToTextEngine(
     private val context: Context,
     private val encoderThreads: Int = 4,
+    private val benchmarkFp32: Boolean = false,
 ) {
 
     companion object {
@@ -49,8 +50,12 @@ class LocalSpeechToTextEngine(
         private const val ENC_ASSET = "voice/zipformer_encoder_int8.onnx"
         private const val DEC_ASSET = "voice/zipformer_decoder_int8.onnx"
         private const val JOI_ASSET = "voice/zipformer_joiner_int8.onnx"
+        private const val ENC_FP32_ASSET = "bench_models/voice/zipformer_encoder_fp32.onnx"
+        private const val DEC_FP32_ASSET = "bench_models/voice/zipformer_decoder_fp32.onnx"
+        private const val JOI_FP32_ASSET = "bench_models/voice/zipformer_joiner_fp32.onnx"
         private const val TOKENS_ASSET = "voice/tokens.txt"
         private const val MODEL_NAME = "silero_vad+zipformer_30m_vi_int8"
+        private const val MODEL_FP32_NAME = "silero_vad+zipformer_30m_vi_fp32"
 
         private const val SAMPLE_RATE = 16000
         private const val FRAME_LEN = 400
@@ -72,6 +77,7 @@ class LocalSpeechToTextEngine(
     }
 
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
+    private val modelName = if (benchmarkFp32) MODEL_FP32_NAME else MODEL_NAME
     @Volatile private var vadSession: OrtSession? = null
     @Volatile private var encSession: OrtSession? = null
     @Volatile private var decSession: OrtSession? = null
@@ -123,6 +129,10 @@ class LocalSpeechToTextEngine(
             return
         }
         synchronized(initLock) {
+            val encoderAsset = if (benchmarkFp32) ENC_FP32_ASSET else ENC_ASSET
+            val decoderAsset = if (benchmarkFp32) DEC_FP32_ASSET else DEC_ASSET
+            val joinerAsset = if (benchmarkFp32) JOI_FP32_ASSET else JOI_ASSET
+            val precision = if (benchmarkFp32) "fp32" else "int8"
             if (idToToken == null) {
                 idToToken = loadTokens()
             }
@@ -135,7 +145,7 @@ class LocalSpeechToTextEngine(
                 vadSession = env.createSession(f.absolutePath, opts)
             }
             if (encSession == null) {
-                val f = copyAssetToCache(ENC_ASSET, "zipformer_encoder_int8.onnx")
+                val f = copyAssetToCache(encoderAsset, "zipformer_encoder_$precision.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(encoderThreads)
@@ -143,7 +153,7 @@ class LocalSpeechToTextEngine(
                 encSession = env.createSession(f.absolutePath, opts)
             }
             if (decSession == null) {
-                val f = copyAssetToCache(DEC_ASSET, "zipformer_decoder_int8.onnx")
+                val f = copyAssetToCache(decoderAsset, "zipformer_decoder_$precision.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(2)
@@ -151,7 +161,7 @@ class LocalSpeechToTextEngine(
                 decSession = env.createSession(f.absolutePath, opts)
             }
             if (joiSession == null) {
-                val f = copyAssetToCache(JOI_ASSET, "zipformer_joiner_int8.onnx")
+                val f = copyAssetToCache(joinerAsset, "zipformer_joiner_$precision.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(2)
@@ -457,7 +467,7 @@ class LocalSpeechToTextEngine(
         val audioMs = (rawPcm.size * 1000L) / SAMPLE_RATE
         if (rawPcm.isEmpty()) {
             val totalMs = (System.nanoTime() - tStart) / 1_000_000L
-            return LocalSpeechResult("", audioMs, 0L, 0L, 0L, totalMs, MODEL_NAME)
+            return LocalSpeechResult("", audioMs, 0L, 0L, 0L, totalMs, modelName)
         }
 
         // 1. Silero Neural VAD silence trimming
@@ -466,7 +476,7 @@ class LocalSpeechToTextEngine(
         val vadMs = (System.nanoTime() - tVad0) / 1_000_000L
         if (trimmedPcm.size < 800) {
             val totalMs = (System.nanoTime() - tStart) / 1_000_000L
-            return LocalSpeechResult("", audioMs, vadMs, 0L, 0L, totalMs, MODEL_NAME)
+            return LocalSpeechResult("", audioMs, vadMs, 0L, 0L, totalMs, modelName)
         }
 
         // 2. Kaldi 80-bin Fbank + Zipformer Encoder
@@ -587,7 +597,7 @@ class LocalSpeechToTextEngine(
             encodeMs = encodeMs,
             decodeMs = decodeMs,
             totalMs = totalMs,
-            modelName = MODEL_NAME,
+            modelName = modelName,
         )
     }
 

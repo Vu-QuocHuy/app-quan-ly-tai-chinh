@@ -128,15 +128,16 @@ class ThermalSummaryTest(unittest.TestCase):
 class VoiceSummaryTest(unittest.TestCase):
     def test_wer_rtf_amount_and_route(self):
         rows = [
-            {"threads": "4", "cold_start": "false", "audio_ms": "2000", "total_ms": "400",
+            {"threads": "4", "cold_start": "false", "audio_ms": "2000", "total_ms": "400", "wall_ms": "450",
              "reference": "Hôm nay ăn trưa hết 35k", "hypothesis": "hôm nay ăn trưa hết ba mươi lăm nghìn",
              "route_reference": "command", "route_hypothesis": "command", "expected_route": "command"},
-            {"threads": "4", "cold_start": "false", "audio_ms": "3000", "total_ms": "600",
+            {"threads": "4", "cold_start": "false", "audio_ms": "3000", "total_ms": "600", "wall_ms": "650",
              "reference": "tháng này tôi chi bao nhiêu", "hypothesis": "tháng này tôi chi bao nhiêu",
              "route_reference": "local", "route_hypothesis": "local", "expected_route": "local"},
         ]
         [row] = sdb.summarize_voice(rows)
         self.assertAlmostEqual(row["rtf"], 0.2)
+        self.assertEqual(row["wall_p50"], 550)
         self.assertEqual(row["amount_match"]["k"], 1)
         self.assertEqual(row["route_expected"]["k"], 2)
         # Câu gốc được đọc số thành chữ trước khi chấm: "35k" = "ba mươi lăm nghìn".

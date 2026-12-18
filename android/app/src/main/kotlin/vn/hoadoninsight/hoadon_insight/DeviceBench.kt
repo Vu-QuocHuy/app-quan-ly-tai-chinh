@@ -41,10 +41,30 @@ class DeviceBench(private val context: Context) {
     private val benchDir: File?
         get() = context.getExternalFilesDir(null)?.let { File(it, "bench") }
 
+    private fun prepareBenchDir(): File? {
+        val root = benchDir ?: return null
+        val models = File(root, "models")
+        val target = File(models, "viesvtr_fp32_app_bench.onnx")
+        if (target.isFile) return root
+        if (!models.isDirectory && !models.mkdirs()) {
+            throw IllegalStateException("Không tạo được thư mục mô hình đo")
+        }
+        val pending = File(models, "${target.name}.tmp")
+        pending.delete()
+        context.assets.open("bench_models/ocr/viesvtr_fp32.onnx").use { input ->
+            pending.outputStream().use { output -> input.copyTo(output) }
+        }
+        if (!pending.renameTo(target)) {
+            pending.delete()
+            throw IllegalStateException("Không chép được mô hình OCR FP32")
+        }
+        return root
+    }
+
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, "hoadoninsight/device_bench").setMethodCallHandler { call, result ->
             when (call.method) {
-                "benchDir" -> result.success(benchDir?.absolutePath)
+                "benchDir" -> runOnExecutor(result) { prepareBenchDir()?.absolutePath }
                 "deviceInfo" -> result.success(deviceInfo())
                 "sample" -> result.success(sample())
                 "resetPeak" -> result.success(resetPeakRss())
@@ -132,7 +152,7 @@ class DeviceBench(private val context: Context) {
         val coldStart = sttKey != threads
         if (coldStart) {
             sttEngine?.close()
-            sttEngine = LocalSpeechToTextEngine(context, threads)
+            sttEngine = LocalSpeechToTextEngine(context, threads, benchmarkFp32 = true)
             sttKey = threads
         }
         val started = SystemClock.elapsedRealtimeNanos()

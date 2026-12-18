@@ -366,11 +366,12 @@ def _elapsed_total(rows: list[dict]) -> float | None:
 
 
 def summarize_voice(rows: list[dict]) -> list[dict]:
-    groups: dict[str, list[dict]] = {}
+    groups: dict[tuple[str, str], list[dict]] = {}
     for row in rows:
-        groups.setdefault(row["threads"], []).append(row)
+        key = (row.get("model") or "legacy/default", row["threads"])
+        groups.setdefault(key, []).append(row)
     out = []
-    for threads, items in groups.items():
+    for (model, threads), items in groups.items():
         ok = [r for r in items if _valid(r)]
         totals = [v for r in ok if (v := _num(r["total_ms"])) is not None]
         audio = sum(_num(r["audio_ms"]) or 0 for r in ok)
@@ -401,11 +402,14 @@ def summarize_voice(rows: list[dict]) -> list[dict]:
                 expected_n += 1
                 expected_ok += r.get("route_hypothesis") == r["expected_route"]
         out.append({
+            "model": model,
             "threads": threads,
             "clips": len(items),
             "errors": sum(1 for r in items if r.get("error")),
             "total_p50": median(totals),
             "total_p95": percentile(totals, 95),
+            "wall_p50": median([v for r in ok if (v := _num(r.get("wall_ms"))) is not None]),
+            "wall_p95": percentile([v for r in ok if (v := _num(r.get("wall_ms"))) is not None], 95),
             "rtf": sum(totals) / audio if audio else None,
             "wer_pct": 100.0 * word_edits / word_count if word_count else None,
             "cer_pct": 100.0 * char_edits / char_count if char_count else None,
@@ -506,12 +510,12 @@ def to_markdown(summary: dict) -> str:
         out.append("WER/CER chấm sau khi đọc số trong câu gốc thành chữ (35k -> ba mươi lăm nghìn); "
                    "cột \"chưa đọc số\" là so nguyên văn. Khớp số tiền chỉ xét số từ 1.000, bỏ ngày tháng.")
         out.append("")
-        out.append("| Luồng encoder | Đoạn | Lỗi | p50 | p95 | RTF | WER % | CER % | WER % chưa đọc số | Khớp số tiền | Tuyến giống câu gốc | Tuyến đúng kỳ vọng | RAM đỉnh (MB) |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        out.append("| Mô hình | Luồng encoder | Đoạn | Lỗi | Xử lý p50 | Xử lý p95 | Toàn lệnh p50 | Toàn lệnh p95 | RTF | WER % | CER % | WER % chưa đọc số | Khớp số tiền | Tuyến giống câu gốc | Tuyến đúng kỳ vọng | RAM đỉnh (MB) |")
+        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for r in summary["voice"]:
             out.append(
-                f"| {r['threads']} | {r['clips']} | {r['errors']} | {fmt(r['total_p50'])} | {fmt(r['total_p95'])} "
-                f"| {fmt(r['rtf'], 3)} | {fmt(r['wer_pct'], 1)} | {fmt(r['cer_pct'], 1)} | {fmt(r['wer_raw_pct'], 1)} | {fmt_rate(r['amount_match'])} "
+                f"| {r['model']} | {r['threads']} | {r['clips']} | {r['errors']} | {fmt(r['total_p50'])} | {fmt(r['total_p95'])} "
+                f"| {fmt(r['wall_p50'])} | {fmt(r['wall_p95'])} | {fmt(r['rtf'], 3)} | {fmt(r['wer_pct'], 1)} | {fmt(r['cer_pct'], 1)} | {fmt(r['wer_raw_pct'], 1)} | {fmt_rate(r['amount_match'])} "
                 f"| {fmt_rate(r['route_same_as_reference'])} | {fmt_rate(r['route_expected'])} | {fmt(r['peak_rss_mb'])} |"
             )
         out.append("")
