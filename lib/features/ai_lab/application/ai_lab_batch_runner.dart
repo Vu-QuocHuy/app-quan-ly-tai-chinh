@@ -22,6 +22,9 @@ const aiLabBatchCsvColumns = [
   'cached_tokens',
   'truncated_calls',
   'provider',
+  // Reply text, for reviewing wrong answers (C2); last so older readers that
+  // index by name are unaffected.
+  'answer',
 ];
 
 /// Routes that mean a write command skipped `assistant_command` (and so the
@@ -48,6 +51,7 @@ class AiLabBatchRow {
     this.cachedTokens,
     this.truncatedCalls = 0,
     this.provider,
+    this.answer,
   });
 
   final String questionId;
@@ -68,6 +72,9 @@ class AiLabBatchRow {
   final int? cachedTokens;
   final int truncatedCalls;
   final String? provider;
+
+  /// The reply shown in the chat, or `null` when none arrived.
+  final String? answer;
 
   AiLabBatchRow copyWith({
     String? route,
@@ -93,6 +100,7 @@ class AiLabBatchRow {
     cachedTokens: cachedTokens,
     truncatedCalls: truncatedCalls,
     provider: provider,
+    answer: answer,
   );
 
   List<Object> get _cells => [
@@ -112,6 +120,7 @@ class AiLabBatchRow {
     cachedTokens ?? '',
     truncatedCalls,
     provider ?? '',
+    answer ?? '',
   ];
 }
 
@@ -171,6 +180,7 @@ class AiLabBatchRunner {
       cachedTokens: outcome.cachedTokens,
       truncatedCalls: outcome.truncatedCalls,
       provider: outcome.provider,
+      answer: outcome.answerText,
     );
   }
 
@@ -188,8 +198,9 @@ class AiLabBatchRunner {
   }
 
   /// Currency output uses NBSP / NNBSP before the symbol; compare as spaces.
+  /// Case is ignored: "tiền thuê nhà" answers "Thuê nhà".
   static String _fold(String text) =>
-      text.replaceAll(' ', ' ').replaceAll(' ', ' ');
+      text.replaceAll(' ', ' ').replaceAll(' ', ' ').toLowerCase();
 }
 
 String _csvCell(Object value) {

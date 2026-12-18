@@ -22,7 +22,7 @@ COLUMNS = (
 )
 OPTIONAL_COLUMNS = (
     "input_tokens", "output_tokens", "thinking_tokens", "cached_tokens",
-    "truncated_calls", "provider",
+    "truncated_calls", "provider", "answer",
 )
 _INT_COLUMNS = ("llm_calls", "cloud_calls", "duration_ms")
 _OPTIONAL_INT_COLUMNS = (

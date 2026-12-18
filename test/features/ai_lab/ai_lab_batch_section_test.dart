@@ -210,6 +210,26 @@ void main() {
     expect(find.text('4/4'), findsOneWidget);
   });
 
+  for (final (label, kind) in [('Chỉ B0', 'b0'), ('Chỉ B1', 'b1')]) {
+    testWidgets('$label: một lượt với bộ cờ $kind', (tester) async {
+      final flags = AiFlagOverrides(allowChanges: true);
+      final driver = _GateDriver(overrides: flags);
+      await tester.pumpWidget(_app(driver, flags: flags));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.text('0/2'), findsOneWidget);
+
+      await tester.tap(_runButton());
+      await tester.pumpAndSettle();
+
+      expect(driver.asked, ['l1', 'c2']);
+      expect(driver.kinds, [kind, kind]);
+      expect(find.text('2/2'), findsOneWidget);
+    });
+  }
+
   testWidgets('B0 rồi B1 trên bản không cho đổi cờ: báo lỗi, không hỏi', (
     tester,
   ) async {

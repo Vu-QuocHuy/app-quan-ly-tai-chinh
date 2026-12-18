@@ -26,7 +26,15 @@ enum AiLabBatchProfiles {
   current,
 
   /// All flags OFF, then all ON: one CSV with both `b0` and `b1` rows.
+  /// Write questions of the B0 pass change the data the B1 pass reads; use
+  /// [b0Only] and [b1Only] on two freshly reset accounts for accuracy.
   b0ThenB1,
+
+  /// All flags OFF (one `b0` pass).
+  b0Only,
+
+  /// All flags ON (one `b1` pass).
+  b1Only,
 }
 
 class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
@@ -70,8 +78,10 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
           (ref.read(aiLabFlagProfileProvider), null),
         ],
         AiLabBatchProfiles.b0ThenB1 => [('b0', false), ('b1', true)],
+        AiLabBatchProfiles.b0Only => [('b0', false)],
+        AiLabBatchProfiles.b1Only => [('b1', true)],
       };
-      if (_profiles == AiLabBatchProfiles.b0ThenB1 && !overrides.canChange) {
+      if (_profiles != AiLabBatchProfiles.current && !overrides.canChange) {
         throw StateError('Bản build này không cho đổi cờ (cần AI_LAB=true).');
       }
       setState(() => _total = questions.length * _repeats * passes.length);
@@ -192,6 +202,7 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
         const SizedBox(height: AppSpacing.xs),
         SegmentedButton<AiLabBatchProfiles>(
           showSelectedIcon: false,
+          emptySelectionAllowed: true,
           segments: const [
             ButtonSegment(
               value: AiLabBatchProfiles.current,
@@ -202,13 +213,47 @@ class _AiLabBatchSectionState extends ConsumerState<AiLabBatchSection> {
               label: Text('B0 rồi B1'),
             ),
           ],
-          selected: {_profiles},
+          selected: {_profiles}.intersection({
+            AiLabBatchProfiles.current,
+            AiLabBatchProfiles.b0ThenB1,
+          }),
           onSelectionChanged: _running
               ? null
-              : (value) => setState(() {
-                  _profiles = value.first;
-                  _total = 0;
-                }),
+              : (value) {
+                  if (value.isEmpty) return;
+                  setState(() {
+                    _profiles = value.first;
+                    _total = 0;
+                  });
+                },
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        SegmentedButton<AiLabBatchProfiles>(
+          showSelectedIcon: false,
+          emptySelectionAllowed: true,
+          segments: const [
+            ButtonSegment(
+              value: AiLabBatchProfiles.b0Only,
+              label: Text('Chỉ B0'),
+            ),
+            ButtonSegment(
+              value: AiLabBatchProfiles.b1Only,
+              label: Text('Chỉ B1'),
+            ),
+          ],
+          selected: {_profiles}.intersection({
+            AiLabBatchProfiles.b0Only,
+            AiLabBatchProfiles.b1Only,
+          }),
+          onSelectionChanged: _running
+              ? null
+              : (value) {
+                  if (value.isEmpty) return;
+                  setState(() {
+                    _profiles = value.first;
+                    _total = 0;
+                  });
+                },
         ),
         const SizedBox(height: AppSpacing.sm),
         Wrap(

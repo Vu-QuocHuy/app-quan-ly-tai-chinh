@@ -146,16 +146,17 @@ void main() {
     ).run(questions: [_q('Q13', 'reasoning', 'x')]).toList();
     final line = aiLabBatchCsv(rows).trim().split('\n')[1];
 
-    expect(line, endsWith(',cloud,1,1,800,,false,900,120,30,512,1,gemini'));
+    expect(line, endsWith(',cloud,1,1,800,,false,900,120,30,512,1,gemini,'));
   });
 
   test(
-    'contains_expected: khớp, lệch, NBSP, MANUAL và không có khóa',
+    'contains_expected: khớp, lệch, NBSP, MANUAL, không có khóa, chữ hoa',
     () async {
       final seeds = {
         'total': '10.545.000',
         'prev': '9.315.000',
         'manual': 'MANUAL',
+        'rent': 'Thuê nhà',
       };
       final answers = <String, String>{
         'ok': 'Bạn chi 10.545.000 ₫ tháng này',
@@ -163,6 +164,7 @@ void main() {
         'both': '10.545.000 so với 9.315.000',
         'onlyOne': '10.545.000 thôi',
         'wrong': 'Bạn chi 1.000 ₫',
+        'lower': 'Có tiền thuê nhà 3.000.000 VND',
       };
       final driver = _FakeDriver(
         (q) async => _outcome('local', answer: answers[q] ?? 'bất kỳ'),
@@ -177,6 +179,7 @@ void main() {
               _q('E', 'lookup', 'wrong', keys: ['total']),
               _q('F', 'lookup', 'ok', keys: ['manual']),
               _q('G', 'lookup', 'ok'),
+              _q('H', 'lookup', 'lower', keys: ['rent']),
             ],
           )
           .toList();
@@ -189,6 +192,7 @@ void main() {
         'false',
         '',
         '',
+        'true',
       ]);
     },
   );
@@ -254,7 +258,8 @@ void main() {
         aiLabBatchCsv(const []).trim(),
         'question_id,group,flag_profile,run,route,llm_calls,cloud_calls,'
         'duration_ms,contains_expected,misrouted_write,input_tokens,'
-        'output_tokens,thinking_tokens,cached_tokens,truncated_calls,provider',
+        'output_tokens,thinking_tokens,cached_tokens,truncated_calls,provider,'
+        'answer',
       );
       expect(aiLabBatchCsvColumns, [
         'question_id',
@@ -273,6 +278,7 @@ void main() {
         'cached_tokens',
         'truncated_calls',
         'provider',
+        'answer',
       ]);
     });
 
@@ -309,9 +315,9 @@ void main() {
       expect(
         lines[1],
         'Q01,lookup,"only:ai.chat.local_router,""x""",2,local,0,0,41,true,'
-        'false,,,,,0,',
+        'false,,,,,0,,',
       );
-      expect(lines[2], 'Q21,write,b1,1,command,1,1,900,,false,,,,,0,');
+      expect(lines[2], 'Q21,write,b1,1,command,1,1,900,,false,,,,,0,,');
     });
   });
 
