@@ -24,6 +24,7 @@ import '../../ai_lab/presentation/ai_lab_badge.dart';
 import '../domain/chat_models.dart';
 import '../domain/chat_privacy_policy.dart';
 import '../domain/chat_routing_rules.dart';
+import '../domain/local_write_parser.dart';
 import '../domain/assistant_command.dart';
 import '../domain/voice_activity.dart';
 import '../data/assistant_command_client.dart';
@@ -924,6 +925,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           return;
         }
       }
+      // O1: a simple "add expense / income" entry is parsed on device and
+      // saved through the same AssistantActions as assistant_command. Only
+      // where assistant_command would run; otherwise the draft card flow
+      // below keeps its confirmation step.
+      if (flags.isAiEnabled(AiOptimizationFlag.chatLocalRouter) &&
+          !context.tr.isEn &&
+          noPendingState &&
+          ref.read(assistantCommandClientProvider).isConfigured) {
+        final parsed = LocalWriteParser.parse(effectiveQuestion);
+        if (parsed != null) {
+          _turnRoute = ChatRoute.localWrite;
+          await _handleAssistantCommand(
+            question,
+            draftRequest: draftRequest,
+            parsed: parsed,
+          );
+          return;
+        }
+      }
       // H2: a read-only question never needs `assistant_command`.
       final skipCommand =
           flags.isAiEnabled(AiOptimizationFlag.chatMergeCalls) &&
@@ -1038,6 +1058,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _handleAssistantCommand(
     String question, {
     required bool draftRequest,
+    AssistantCommand? parsed,
   }) async {
     final en = context.tr.isEn;
     final actions = ref.read(assistantActionsProvider(_chatSessionId));
@@ -1059,17 +1080,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ...await ref.read(incomeCategoriesProvider.future),
         ...await ref.read(categoriesProvider.future),
       ];
-      if (!confirmed) _turnLlmCalls++;
-      final command = confirmed
+      if (!confirmed && parsed == null) _turnLlmCalls++;
+      var command = confirmed
           ? _duplicateCommand!
-          : await ref
-                .read(assistantCommandClientProvider)
-                .interpret(
-                  question,
-                  categories: categories,
-                  pending: _pendingCommand,
-                  last: actions.last,
-                );
+          : parsed ??
+                await ref
+                    .read(assistantCommandClientProvider)
+                    .interpret(
+                      question,
+                      categories: categories,
+                      pending: _pendingCommand,
+                      last: actions.last,
+                    );
       if (!mounted || account != ref.read(authUserProvider).valueOrNull?.id) {
         if (mounted) {
           _pendingCommand = null;
@@ -1082,6 +1104,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           );
         }
         return;
+      }
+      // A category guessed on device may not exist for this account.
+      final guessed = parsed == null ? null : command.categoryId;
+      if (guessed != null && !categories.any((c) => c.id == guessed)) {
+        command = AssistantCommand.fromJson({
+          ...command.toJson(),
+          'categoryId': null,
+        });
       }
       _duplicateCommand = null;
       if (command.kind == 'cancel') {
