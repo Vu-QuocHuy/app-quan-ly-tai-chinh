@@ -19,7 +19,7 @@ EXPECTED = (
 )
 EXPECTED_OPTIONAL = (
     "input_tokens", "output_tokens", "thinking_tokens", "cached_tokens",
-    "truncated_calls", "provider",
+    "truncated_calls", "provider", "answer",
 )
 DART_FILE = (
     Path(__file__).resolve().parents[2]

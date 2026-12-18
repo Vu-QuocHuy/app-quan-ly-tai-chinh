@@ -1,0 +1,33 @@
+{
+  "session": "finmi_bench_2201117TG_20261218_170305",
+  "createdAt": "2026-12-18T17:03:05.399606",
+  "buildMode": "profile",
+  "aiLab": true,
+  "flagProfileDefine": "server",
+  "flagOverride": "ai.chat.local_router=0,ai.chat.merge_calls=0,ai.chat.prompt_v2=0,ai.telemetry.upload=0",
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "2201117TG",
+    "device": "spes",
+    "hardware": "qcom",
+    "isEmulator": false,
+    "socManufacturer": "QTI",
+    "socModel": "SM6225",
+    "androidRelease": "13",
+    "sdkInt": 33,
+    "incremental": "V816.0.8.0.TGCMIXM",
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "armeabi"
+    ],
+    "cpuCores": 8,
+    "totalRamMb": 3644,
+    "pageSizeBytes": 4096,
+    "packageName": "vn.hoadoninsight.hoadon_insight",
+    "versionName": "1.0.3"
+  },
+  "suites": [
+    "2026-12-18T17:03:05.396726 chat 100 câu × 1, b0Only"
+  ]
+}

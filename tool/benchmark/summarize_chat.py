@@ -22,7 +22,7 @@ COLUMNS = (
 )
 OPTIONAL_COLUMNS = (
     "input_tokens", "output_tokens", "thinking_tokens", "cached_tokens",
-    "truncated_calls", "provider",
+    "truncated_calls", "provider", "answer",
 )
 _INT_COLUMNS = ("llm_calls", "cloud_calls", "duration_ms")
 _OPTIONAL_INT_COLUMNS = (
@@ -85,6 +85,13 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
             "m6_avg_llm_calls": _mean([r["llm_calls"] for r in items]),
             "lookup_avg_llm_calls": _mean(lookups),
             "m7_local_rate": sum(r["route"] == "local" for r in items) / len(items),
+            # O1: simple expense / income entries saved without an LLM call.
+            "local_write_rate": sum(r["route"] == "localWrite" for r in items) / len(items),
+            # p50 of the turns that still went to the network (local turns are
+            # ~0 ms and pull the overall p50 to zero once most are local).
+            "network_p50_ms": percentile(
+                [r["duration_ms"] for r in items if r["llm_calls"] > 0], 50
+            ),
             "m9_p50_ms": percentile(durations, 50),
             "m9_p95_ms": percentile(durations, 95),
             "misrouted_writes": sum(r["misrouted_write"] == "true" for r in items),

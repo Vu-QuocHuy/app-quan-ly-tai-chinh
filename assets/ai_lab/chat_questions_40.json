@@ -141,14 +141,14 @@
       "id": "Q15",
       "group": "reasoning",
       "text": "Gợi ý cách tiết kiệm cho tháng sau",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true
     },
     {
       "id": "Q16",
       "group": "reasoning",
       "text": "Phân tích thói quen chi tiêu của tôi",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true
     },
     {
@@ -169,7 +169,7 @@
       "id": "Q19",
       "group": "reasoning",
       "text": "How can I save more money?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true,
       "note": "Từ 'save' nằm trong danh sách từ khóa ghi nên đi đường lệnh (bảo thủ)."
     },
@@ -269,7 +269,7 @@
       "id": "Q32",
       "group": "ambiguous",
       "text": "Tôi chi 35k cho cà phê là nhiều hay ít?",
-      "expected_route_b1": "command",
+      "expected_route_b1": "cloud",
       "manual_review": true,
       "note": "Có số tiền nên không bao giờ trả lời cục bộ."
     },

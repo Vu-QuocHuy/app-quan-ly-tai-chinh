@@ -24,6 +24,7 @@ import '../../ai_lab/presentation/ai_lab_badge.dart';
 import '../domain/chat_models.dart';
 import '../domain/chat_privacy_policy.dart';
 import '../domain/chat_routing_rules.dart';
+import '../domain/local_write_parser.dart';
 import '../domain/assistant_command.dart';
 import '../domain/voice_activity.dart';
 import '../data/assistant_command_client.dart';
@@ -37,6 +38,7 @@ import 'voice_waveform.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../shared/errors/error_presenter.dart';
 import '../../../shared/widgets/app_callout.dart';
+import '../../ai_lab/ai_lab_config.dart';
 
 /// Câu hỏi nhanh hiển thị trên ô nhập, xếp theo mức độ hay dùng. Mỗi câu phải
 /// khớp một ý định mà LocalChatAssistant hiểu được để vẫn trả lời khi offline.
@@ -163,7 +165,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           .clearAll(includeLegacy: true)
           .catchError((Object _) {}),
     );
-    if (kDebugMode) {
+    if (AiLabConfig.tooling) {
       // A question may already be waiting when the screen opens.
       WidgetsBinding.instance.addPostFrameCallback((_) => _drainAiLabPrompt());
     }
@@ -227,7 +229,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // Keep routing flags loaded while the user types, so _send reads them
     // synchronously instead of falling back to defaults.
     ref.watch(featureFlagsProvider);
-    if (kDebugMode) {
+    if (AiLabConfig.tooling) {
       ref.listen<String?>(
         aiLabPromptRequestProvider,
         (_, next) => _drainAiLabPrompt(),
@@ -795,11 +797,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  /// AI Lab (debug): send the question requested by the control panel, batch
+  /// AI Lab (debug, or profile with AI_LAB=true): send the question requested by the control panel, batch
   /// runner or bridge through the normal send path. While the screen is busy
   /// the request stays pending and is retried when the turn ends.
   void _drainAiLabPrompt() {
-    if (!kDebugMode || !mounted) return;
+    if (!AiLabConfig.tooling || !mounted) return;
     final prompt = ref.read(aiLabPromptRequestProvider);
     if (prompt == null ||
         _sending ||
@@ -815,7 +817,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// AI Lab (debug): remember how the last assistant message was served.
   void _recordAiLabTurn() {
-    if (!kDebugMode) return;
+    if (!AiLabConfig.tooling) return;
     final event = AiTelemetry.instance.events
         .where((item) => item.event == 'chat_turn')
         .lastOrNull;
@@ -919,6 +921,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           _appendCommandReply(
             local.reply.text,
             citations: local.reply.citations,
+          );
+          return;
+        }
+      }
+      // O1: a simple "add expense / income" entry is parsed on device and
+      // saved through the same AssistantActions as assistant_command. Only
+      // where assistant_command would run; otherwise the draft card flow
+      // below keeps its confirmation step.
+      if (flags.isAiEnabled(AiOptimizationFlag.chatLocalRouter) &&
+          !context.tr.isEn &&
+          noPendingState &&
+          ref.read(assistantCommandClientProvider).isConfigured) {
+        final parsed = LocalWriteParser.parse(effectiveQuestion);
+        if (parsed != null) {
+          _turnRoute = ChatRoute.localWrite;
+          await _handleAssistantCommand(
+            question,
+            draftRequest: draftRequest,
+            parsed: parsed,
           );
           return;
         }
@@ -1037,6 +1058,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _handleAssistantCommand(
     String question, {
     required bool draftRequest,
+    AssistantCommand? parsed,
   }) async {
     final en = context.tr.isEn;
     final actions = ref.read(assistantActionsProvider(_chatSessionId));
@@ -1058,17 +1080,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ...await ref.read(incomeCategoriesProvider.future),
         ...await ref.read(categoriesProvider.future),
       ];
-      if (!confirmed) _turnLlmCalls++;
-      final command = confirmed
+      if (!confirmed && parsed == null) _turnLlmCalls++;
+      var command = confirmed
           ? _duplicateCommand!
-          : await ref
-                .read(assistantCommandClientProvider)
-                .interpret(
-                  question,
-                  categories: categories,
-                  pending: _pendingCommand,
-                  last: actions.last,
-                );
+          : parsed ??
+                await ref
+                    .read(assistantCommandClientProvider)
+                    .interpret(
+                      question,
+                      categories: categories,
+                      pending: _pendingCommand,
+                      last: actions.last,
+                    );
       if (!mounted || account != ref.read(authUserProvider).valueOrNull?.id) {
         if (mounted) {
           _pendingCommand = null;
@@ -1081,6 +1104,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           );
         }
         return;
+      }
+      // A category guessed on device may not exist for this account.
+      final guessed = parsed == null ? null : command.categoryId;
+      if (guessed != null && !categories.any((c) => c.id == guessed)) {
+        command = AssistantCommand.fromJson({
+          ...command.toJson(),
+          'categoryId': null,
+        });
       }
       _duplicateCommand = null;
       if (command.kind == 'cancel') {
@@ -1597,6 +1628,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   // shortcut: starts AI parsing only for transaction verbs or currency markers.
   bool _looksLikeTransactionEntry(String value) {
+    // Also catches questions typed without diacritics
+    // ("thang nay toi chi bao nhieu"), which the markers below miss.
+    if (ChatRoutingRules.isReadOnlyQuestion(value)) return false;
     final text = value.toLowerCase().trim();
     const questionMarkers = [
       '?',

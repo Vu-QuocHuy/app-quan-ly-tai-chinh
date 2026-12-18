@@ -133,8 +133,11 @@ class SeedConsistencyTest(unittest.TestCase):
     def test_monthly_totals(self):
         self.assertEqual(vnd(self.total("c")), self.expectations["expense_total_current"])
         self.assertEqual(vnd(self.total("p")), self.expectations["expense_total_previous"])
-        # 2026-10 reuses the previous-month rows (role f) when it is not c/p/q.
-        self.assertEqual(vnd(self.total("p")), self.expectations["expense_total_2026_10"])
+        # The seed is relative to the run month: 2026-10 gets the c/p/q rows
+        # when it is 0/1/2 months back, otherwise the previous-month rows.
+        back = (datetime.now().month - 10) % 12
+        role = {0: "c", 1: "p", 2: "q"}.get(back, "p")
+        self.assertEqual(vnd(self.total(role)), self.expectations["expense_total_2026_10"])
 
     def test_q06_trick_month_before_previous_equals_current(self):
         # Q06 ("tháng này với tháng trước") makes the local assistant answer for
@@ -148,7 +151,10 @@ class SeedConsistencyTest(unittest.TestCase):
 
     def test_budget_limit_and_progress_band(self):
         limit = sum(self.budgets.values())
-        self.assertEqual(vnd(limit), self.expectations["budget_remaining_current"])
+        self.assertEqual(vnd(limit), "12.000.000")
+        self.assertEqual(
+            vnd(limit - self.total("c")), self.expectations["budget_remaining_current"]
+        )
         progress = self.total("c") / limit
         self.assertTrue(0.8 <= progress < 1.0)  # "chạm mức x% ngân sách" branch
 
@@ -239,7 +245,10 @@ class SeedConsistencyTest(unittest.TestCase):
                 self.assertNotIn(a, b, f"{a_key}={a!r} là chuỗi con của {b_key}={b!r}")
                 self.assertNotIn(b, a, f"{b_key}={b!r} là chuỗi con của {a_key}={a!r}")
         equal = {(a, b) for a, av in items for b, bv in items if a < b and av == bv}
-        self.assertEqual(equal, {("expense_total_2026_10", "expense_total_previous")})
+        # Q12 (October) deliberately equals one of the relative months.
+        back = (datetime.now().month - 10) % 12
+        twin = "expense_total_current" if back in (0, 2) else "expense_total_previous"
+        self.assertEqual(equal, {("expense_total_2026_10", twin)})
 
     def test_debt_value_is_documented_in_readme(self):
         readme = README_PATH.read_text(encoding="utf-8")

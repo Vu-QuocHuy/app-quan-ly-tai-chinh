@@ -22,6 +22,9 @@ const aiLabBatchCsvColumns = [
   'cached_tokens',
   'truncated_calls',
   'provider',
+  // Reply text, for reviewing wrong answers (C2); last so older readers that
+  // index by name are unaffected.
+  'answer',
 ];
 
 /// Routes that mean a write command skipped `assistant_command` (and so the
@@ -48,6 +51,7 @@ class AiLabBatchRow {
     this.cachedTokens,
     this.truncatedCalls = 0,
     this.provider,
+    this.answer,
   });
 
   final String questionId;
@@ -68,6 +72,9 @@ class AiLabBatchRow {
   final int? cachedTokens;
   final int truncatedCalls;
   final String? provider;
+
+  /// The reply shown in the chat, or `null` when none arrived.
+  final String? answer;
 
   AiLabBatchRow copyWith({
     String? route,
@@ -93,6 +100,7 @@ class AiLabBatchRow {
     cachedTokens: cachedTokens,
     truncatedCalls: truncatedCalls,
     provider: provider,
+    answer: answer,
   );
 
   List<Object> get _cells => [
@@ -112,6 +120,7 @@ class AiLabBatchRow {
     cachedTokens ?? '',
     truncatedCalls,
     provider ?? '',
+    answer ?? '',
   ];
 }
 
@@ -131,16 +140,34 @@ class AiLabBatchRunner {
   /// Breather between two questions so the chat screen can settle.
   final Duration pause;
 
+  /// Asks every question [repeats] times.
+  ///
+  /// Write questions run after every read question (all repeats), keeping
+  /// their own order: a write changes the data that the reads are checked
+  /// against, so asking "Chi 120k tiền xăng" before "Tháng này chi bao
+  /// nhiêu?" would make a correct answer look wrong.
   Stream<AiLabBatchRow> run({
     required List<AiLabQuestion> questions,
     int repeats = 1,
   }) async* {
+    final reads = [
+      for (final q in questions)
+        if (q.group != 'write') q,
+    ];
+    final writes = [
+      for (final q in questions)
+        if (q.group == 'write') q,
+    ];
     var first = true;
-    for (var run = 1; run <= repeats; run++) {
-      for (final question in questions) {
-        if (!first && pause > Duration.zero) await Future<void>.delayed(pause);
-        first = false;
-        yield await _measure(question, run);
+    for (final block in [reads, writes]) {
+      for (var run = 1; run <= repeats; run++) {
+        for (final question in block) {
+          if (!first && pause > Duration.zero) {
+            await Future<void>.delayed(pause);
+          }
+          first = false;
+          yield await _measure(question, run);
+        }
       }
     }
   }
@@ -171,6 +198,7 @@ class AiLabBatchRunner {
       cachedTokens: outcome.cachedTokens,
       truncatedCalls: outcome.truncatedCalls,
       provider: outcome.provider,
+      answer: outcome.answerText,
     );
   }
 
@@ -188,8 +216,9 @@ class AiLabBatchRunner {
   }
 
   /// Currency output uses NBSP / NNBSP before the symbol; compare as spaces.
+  /// Case is ignored: "tiền thuê nhà" answers "Thuê nhà".
   static String _fold(String text) =>
-      text.replaceAll(' ', ' ').replaceAll(' ', ' ');
+      text.replaceAll(' ', ' ').replaceAll(' ', ' ').toLowerCase();
 }
 
 String _csvCell(Object value) {

@@ -94,8 +94,12 @@ class _AiLabPanelState extends State<_AiLabPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (_expanded)
-          ConstrainedBox(
+        // Kept mounted while collapsed so a running batch keeps going and the
+        // chat behind it stays visible.
+        Visibility(
+          visible: _expanded,
+          maintainState: true,
+          child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: 320,
               maxHeight: MediaQuery.sizeOf(context).height * 0.7,
@@ -120,6 +124,7 @@ class _AiLabPanelState extends State<_AiLabPanel> {
               ),
             ),
           ),
+        ),
         FilledButton.tonal(
           key: const ValueKey('ai-lab-panel-toggle'),
           style: FilledButton.styleFrom(

@@ -21,6 +21,10 @@ enum ChatRoute {
   /// Went through `assistant_command` first.
   command,
 
+  /// O1: a simple expense / income entry parsed on device and saved through
+  /// the same `AssistantActions` as [command] (0 LLM calls).
+  localWrite,
+
   /// Transaction draft (`draft_transaction`).
   draft,
 

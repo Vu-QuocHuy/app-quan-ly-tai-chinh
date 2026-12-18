@@ -74,6 +74,35 @@ void main() {
     }
   });
 
+  // Measured on device (B1): these went through assistant_command (2–3 LLM
+  // calls) although they only read data.
+  test('advice, no-diacritic and noun-collision questions are read-only', () {
+    for (final text in [
+      'Gợi ý cách tiết kiệm cho tháng sau',
+      'Phân tích thói quen chi tiêu của tôi',
+      'Đánh giá giúp tôi tình hình tài chính tháng này',
+      'Làm thế nào để tiết kiệm 2 triệu mỗi tháng?',
+      'Tôi chi 35k cho cà phê là nhiều hay ít?',
+      'How can I save more money?',
+      'thang nay toi chi bao nhieu',
+      'Tháng này mua sữa hết bao nhiêu?',
+      'Tiền chuyển khoản tháng này bao nhiêu?',
+      'Tôi đã nhập bao nhiêu hóa đơn tháng này?',
+      'Tháng này đóng tiền nhà chưa?',
+    ]) {
+      expect(ChatRoutingRules.isReadOnlyQuestion(text), isTrue, reason: text);
+    }
+    // An instruction stays a command even when it asks an amount.
+    for (final text in [
+      'Ghi nhận giúp tôi tháng này chi bao nhiêu',
+      'Sửa khoản ăn trưa thành 50k',
+      'Chuyển 300k vào quỹ nhóm',
+      'Đóng tiền nhà 3 triệu',
+    ]) {
+      expect(ChatRoutingRules.isReadOnlyQuestion(text), isFalse, reason: text);
+    }
+  });
+
   test('every Vietnamese quick prompt routes locally', () {
     for (final prompt in chatQuickPrompts) {
       expect(ChatRoutingRules.localIntent(prompt), isNotNull, reason: prompt);

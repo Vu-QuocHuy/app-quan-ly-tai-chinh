@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoadon_insight/core/config/feature_flags.dart';
 import 'package:hoadon_insight/core/database/app_database.dart';
 import 'package:hoadon_insight/core/providers/app_providers.dart';
 import 'package:hoadon_insight/features/chat/data/assistant_command_client.dart';
@@ -154,4 +155,61 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
+
+  // O1: B1 parses a simple entry on device and saves it through the same
+  // AssistantActions; B0 still asks assistant_command.
+  for (final optimized in [true, false]) {
+    testWidgets(
+      'simple expense entry, ${optimized ? 'B1 on device' : 'B0 via assistant_command'}',
+      (tester) async {
+        final scoped = ProviderContainer(
+          parent: container,
+          overrides: [
+            featureFlagsProvider.overrideWith(
+              (ref) async => optimized
+                  ? const FeatureFlags(
+                      aiOptimizations: {
+                        AiOptimizationFlag.chatLocalRouter,
+                        AiOptimizationFlag.chatMergeCalls,
+                      },
+                    )
+                  : FeatureFlags.defaults,
+            ),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        if (!optimized) {
+          planner.commands.add(
+            AssistantCommand(
+              kind: 'expense',
+              amountMinor: 45000,
+              date: DateTime.now(),
+              description: 'ăn sáng',
+            ),
+          );
+        }
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scoped,
+            child: MaterialApp(
+              locale: const Locale('vi'),
+              supportedLocales: const [Locale('vi'), Locale('en')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: const ChatScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await send(tester, 'Chi 45k ăn sáng');
+
+        final saved = await tester.runAsync(
+          () => scoped.read(invoiceRepositoryProvider).fetchInvoicePage(),
+        );
+        expect(saved!.items.single.totalMinor, 45000);
+        expect(planner.lastSeen, optimized ? isEmpty : hasLength(1));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 }

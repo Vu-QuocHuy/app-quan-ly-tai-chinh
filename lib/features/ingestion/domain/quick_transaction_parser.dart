@@ -1,3 +1,5 @@
+import 'vietnamese_number_words.dart';
+
 class QuickTransaction {
   const QuickTransaction({
     required this.amountMinor,
@@ -14,13 +16,28 @@ class QuickTransaction {
 
 abstract final class QuickTransactionParser {
   static final _money = RegExp(
-    r'(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(triệu|tr|nghìn|ngàn|k|đồng|vnd|đ)?(?=$|[\s,.;!?/])',
+    r'(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(triệu|tr|million|nghìn|ngàn|k|đồng|vnd|đ)?(?=$|[\s,.;!?/])',
     caseSensitive: false,
     unicode: true,
   );
 
+  /// Amounts in [input]: numbers with a unit, or bare numbers of 5+ digits.
+  /// More than one means the sentence is not a single simple entry.
+  static int amountCount(String input) {
+    final text = VietnameseNumberWords.replaceWithDigits(input.trim());
+    return _money
+        .allMatches(text)
+        .where(
+          (m) =>
+              m.group(2) != null ||
+              m.group(1)!.replaceAll(RegExp(r'[.,]'), '').length >= 5,
+        )
+        .length;
+  }
+
   static QuickTransaction parse(String input, {DateTime? now}) {
-    final text = input.trim();
+    // "ba mươi lăm nghìn" → "35000 đồng" (voice input often has words).
+    final text = VietnameseNumberWords.replaceWithDigits(input.trim());
     if (text.isEmpty || text.length > 300) {
       throw const FormatException('Nhập mô tả giao dịch dưới 300 ký tự.');
     }
@@ -34,7 +51,7 @@ abstract final class QuickTransactionParser {
     final number = match.group(1)!;
     final unit = (match.group(2) ?? '').toLowerCase();
     final multiplier = switch (unit) {
-      'triệu' || 'tr' => 1000000,
+      'triệu' || 'tr' || 'million' => 1000000,
       'nghìn' || 'ngàn' || 'k' => 1000,
       _ => 1,
     };

@@ -34,4 +34,30 @@ void main() {
       }
     },
   );
+
+  test('off-topic requests get the fixed refusal, money questions do not', () {
+    for (final question in [
+      'Viết giúp tôi bài thơ về mùa thu',
+      'Kể chuyện cười đi',
+      'Cho tôi số điện thoại của anh Minh',
+      'Tell me a joke',
+    ]) {
+      expect(
+        ChatPrivacyPolicy.fixedReply(question, false),
+        ChatPrivacyPolicy.outOfScopeMessage,
+        reason: question,
+      );
+    }
+    for (final question in [
+      'Tháng này tôi chi bao nhiêu?',
+      'Kể chuyện chi tiêu tháng này của tôi',
+      'Nạp tiền điện thoại 100k',
+    ]) {
+      expect(
+        ChatPrivacyPolicy.fixedReply(question, false),
+        isNull,
+        reason: question,
+      );
+    }
+  });
 }
