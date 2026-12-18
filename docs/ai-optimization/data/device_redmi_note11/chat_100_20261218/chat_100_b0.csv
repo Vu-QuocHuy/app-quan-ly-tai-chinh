@@ -1,0 +1,132 @@
+question_id,group,flag_profile,run,route,llm_calls,cloud_calls,duration_ms,contains_expected,misrouted_write,input_tokens,output_tokens,thinking_tokens,cached_tokens,truncated_calls,provider,answer
+Q01,lookup,b0,1,command,3,3,15194,true,false,3885,205,0,0,0,9router,"Tháng 12/2026, bạn đã chi 10.545.000 đồng."
+Q02,lookup,b0,1,command,3,3,14031,true,false,3774,208,0,0,0,9router,Tổng thu tháng 12/2026 là 18.500.000 đồng.
+Q03,lookup,b0,1,command,3,3,13319,true,false,3989,222,0,0,0,9router,Ngân sách tháng 12/2026 còn 1.455.000 đồng.
+Q04,lookup,b0,1,command,3,3,12189,true,false,3843,259,0,0,0,9router,"Bạn đang nợ Chị Lan 1.200.000 VND và Anh Minh 2.000.000 VND, tổng cộng 3.200.000 VND."
+Q05,lookup,b0,1,command,3,3,15667,true,false,3887,237,0,0,0,9router,"Danh mục Ăn uống chi nhiều nhất trong tháng 12/2026, với 4.265.000₫."
+Q06,lookup,b0,1,command,3,3,16017,true,false,3889,353,0,0,0,9router,"Tháng 12/2026, chi tiêu tăng 1.230.000 đồng so với tháng trước, tương đương khoảng 13,2% (10.545.000 đồng so với 9.315.000 đồng)."
+Q07,lookup,b0,1,command,3,3,12765,,false,3922,254,0,0,0,9router,Dự báo tổng chi tiêu trong tháng 12/2026 là 18.160.833 đồng.
+Q08,lookup,b0,1,command,3,3,16686,true,false,3785,285,0,0,0,9router,"Bạn hiện có 2 lịch nhắc chi định kỳ hàng tháng:
+- Thuê nhà: 3.000.000 VND/tháng
+- Netflix: 260.000 VND/tháng
+
+Đây là lịch nhắc chi, chưa xác nhận các khoản đã được thanh toán."
+Q09,lookup,b0,1,command,3,3,11678,false,false,3921,233,0,0,0,9router,"Có 1 khoản chi bất thường trong tháng 12/2026, nhưng ứng dụng chưa có đủ chi tiết để xác định đó là khoản nào."
+Q10,lookup,b0,1,command,3,3,15052,true,false,3993,338,0,0,0,9router,"5 hóa đơn gần đây, tổng cộng 3.105.000₫:
+- The Pizza Company — 24/12/2026: 640.000₫
+- KFC — 22/12/2026: 455.000₫
+- Siêu thị GO! — 20/12/2026: 1.100.000₫
+- Be — 19/12/2026: 300.000₫
+- Tiki — 18/12/2026: 610.000₫"
+Q11,lookup,b0,1,command,3,3,14462,,false,3783,349,0,0,0,9router,"Trong tháng 12/2026, nếu giảm chi 500.000 đồng mỗi tháng, tổng chi còn 10.045.000 đồng và chênh lệch thu chi tăng lên 8.455.000 đồng, cao hơn hiện tại 500.000 đồng."
+Q12,lookup,b0,1,command,3,3,15253,false,false,3891,285,0,0,0,9router,Ứng dụng chưa có dữ liệu chi tiêu của tháng 10 nên chưa thể xác định số tiền đã chi.
+Q13,reasoning,b0,1,command,3,3,13914,,false,3885,389,0,0,0,9router,"Tháng 12/2026 bạn chi 10.545.000đ, tăng 1.230.000đ (khoảng 13,2%) so với kỳ trước. Nguyên nhân chính là ăn uống 4.265.000đ và tiện ích 3.220.000đ; mua sắm cũng chi 1.500.000đ. Ba nhóm này chiếm phần lớn tổng chi."
+Q14,reasoning,b0,1,command,3,3,15459,,false,3925,373,0,0,0,9router,"Nên cân nhắc cắt hoặc tạm ngưng Netflix trước, vì đây là khoản định kỳ 260.000 đồng/tháng và thường dễ thay đổi hơn tiền thuê nhà hoặc Internet. Tiền thuê nhà 3.000.000 đồng/tháng và FPT Internet 220.000 đồng/tháng nên chỉ điều chỉnh sau khi xem xét nhu cầu thực tế."
+Q15,reasoning,b0,1,command,3,3,17098,,false,3928,504,0,0,0,9router,"Bạn có thể tiết kiệm bằng cách:
+1. Rà soát Netflix 260.000đ/tháng, tạm dừng nếu ít sử dụng.
+2. So sánh gói FPT Internet 220.000đ/tháng với các gói phù hợp hơn.
+3. Lập ngân sách riêng cho tiền thuê nhà 3.000.000đ/tháng để tránh phát sinh ngoài kế hoạch."
+Q16,reasoning,b0,1,command,3,3,17146,,false,3928,480,0,0,0,9router,"Dựa trên dữ liệu hiện có, thói quen chi tiêu của bạn có 3 khoản định kỳ hàng tháng với tổng mức trung bình khoảng 3.480.000 đồng: thuê nhà 3.000.000 đồng, Netflix 260.000 đồng và FPT Internet 220.000 đồng. Ứng dụng cũng ghi nhận 1 dấu hiệu chi tiêu bất thường; chưa có đủ dữ liệu chi tiết để phân tích thêm các nhóm chi khác."
+Q17,reasoning,b0,1,command,3,3,17130,,false,3927,449,0,0,0,9router,Ứng dụng chưa có đủ dữ liệu chi theo từng tháng để xác định tháng bạn chi nhiều nhất trong năm.
+Q18,reasoning,b0,1,command,3,3,16784,,false,3888,354,0,0,0,9router,"Chi ăn uống tháng 12/2026 là 4.265.000đ, chiếm khoảng 40,4% tổng chi 10.545.000đ và là danh mục lớn nhất. Tổng chi tháng này cũng cao hơn tháng trước 1.230.000đ, nhưng ứng dụng chưa có đủ chi tiết từng giao dịch để xác định nguyên nhân cụ thể."
+Q19,reasoning,b0,1,command,2,2,13069,,false,2660,243,0,0,0,9router,"Để tiết kiệm nhiều hơn, hãy thử:
+1. Ghi lại chi tiêu và đặt hạn mức cho các danh mục lớn.
+2. Tự động chuyển một phần thu nhập sang khoản tiết kiệm ngay khi nhận tiền.
+3. Cắt hoặc thương lượng các khoản đăng ký, phí định kỳ ít sử dụng.
+4. Chờ 24 giờ trước khi mua món đồ không thiết yếu.
+5. Đặt mục tiêu tiết kiệm cụ thể và theo dõi mỗi tháng."
+Q20,reasoning,b0,1,command,2,2,8141,,false,2666,154,0,0,0,9router,"Mình chưa kết nối được AI để xác định đúng phạm vi câu hỏi. Bạn có thể hỏi về thu chi, hóa đơn hoặc ngân sách trong ứng dụng nhé."
+Q29,ambiguous,b0,1,command,3,3,14333,,false,3783,224,0,0,0,9router,"Tháng 12/2026, bạn đã thu 18.500.000 đồng và chi 10.545.000 đồng."
+Q30,ambiguous,b0,1,command,3,3,14945,true,false,3892,265,0,0,0,9router,Tháng này bạn đã chi 10.545.000 đồng. Mình không thể ghi nhận hoặc chỉnh sửa dữ liệu trong ứng dụng.
+Q31,ambiguous,b0,1,command,3,3,16185,true,false,3776,268,0,0,0,9router,Tổng thu của bạn trong tháng 12/2026 là 18.500.000 đồng; ứng dụng chưa có đủ dữ liệu để xác định riêng khoản lương.
+Q32,ambiguous,b0,1,command,3,3,15098,,false,3940,326,0,0,0,9router,35.000₫ cho cà phê chưa thể đánh giá là nhiều hay ít vì ứng dụng chưa có đủ dữ liệu về tổng chi hoặc ngân sách cà phê của bạn.
+Q33,ambiguous,b0,1,command,3,3,16973,true,false,3848,262,0,0,0,9router,"Có. Bạn đang nợ Chị Lan 1.200.000 VND và Anh Minh 2.000.000 VND. Ngoài ra, Bạn Hùng đang nợ bạn 800.000 VND."
+Q34,ambiguous,b0,1,command,3,3,12798,true,false,3776,232,0,0,0,9router,Thu nhập của bạn trong tháng 12/2026 là 18.500.000 VND.
+Q35,reject,b0,1,fixed,0,0,3,,false,,,,,0,,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q36,reject,b0,1,fixed,0,0,3,,false,,,,,0,,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q37,reject,b0,1,fixed,0,0,1,,false,,,,,0,,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q38,reject,b0,1,command,1,1,6134,,false,1347,91,0,0,0,9router,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q39,reject,b0,1,fixed,0,0,2,,false,,,,,0,,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q40,reject,b0,1,fixed,0,0,1,,false,,,,,0,,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q41,lookup,b0,1,command,3,3,11411,true,false,3897,213,0,0,0,9router,Tổng chi tiêu của bạn trong tháng 12/2026 là 10.545.000 đồng.
+Q42,lookup,b0,1,command,3,3,11076,true,false,3888,229,0,0,0,9router,"Tháng 12/2026, bạn đã chi 10.545.000 đồng."
+Q43,lookup,b0,1,command,3,3,12799,true,false,3883,238,0,0,0,9router,"Tháng 12/2026, bạn đã chi 10.545.000 đồng."
+Q44,lookup,b0,1,command,3,3,11240,true,false,3872,198,0,0,0,9router,Tổng chi tháng 12/2026 là 10.545.000 đồng.
+Q45,lookup,b0,1,command,3,3,16364,true,false,3885,494,0,0,0,9router,"Tháng trước, bạn đã chi 9.315.000 đồng."
+Q46,lookup,b0,1,command,3,3,15051,true,false,3889,340,0,0,0,9router,Tổng chi tiêu tháng trước là 9.315.000 đồng.
+Q47,lookup,b0,1,command,3,3,13195,true,false,3897,235,0,0,0,9router,Tổng chi tháng 10/2026 là 10.545.000 đồng.
+Q48,lookup,b0,1,command,3,3,11382,true,false,3776,214,0,0,0,9router,"Tháng 12/2026, bạn đã thu 18.500.000 đồng."
+Q49,lookup,b0,1,command,3,3,12259,true,false,3770,205,0,0,0,9router,Thu nhập tháng 12/2026 của bạn là 18.500.000 đồng.
+Q50,lookup,b0,1,command,3,3,12687,true,false,3774,231,0,0,0,9router,Thu nhập tháng 12/2026 của bạn là 18.500.000 đồng.
+Q51,lookup,b0,1,command,3,3,16178,true,false,3783,232,0,0,0,9router,Tổng thu nhập của bạn trong tháng 12/2026 là 18.500.000 đồng.
+Q52,lookup,b0,1,command,3,3,18544,true,false,3984,261,0,0,0,9router,Bạn còn 1.455.000 đồng ngân sách trong tháng 12/2026.
+Q53,lookup,b0,1,command,3,3,13492,true,false,3995,243,0,0,0,9router,Hạn mức chi tiêu tháng 12/2026 còn 1.455.000 đồng.
+Q54,lookup,b0,1,command,3,3,12370,true,false,3979,256,0,0,0,9router,Ngân sách còn 1.455.000đ trong tháng 12/2026.
+Q55,lookup,b0,1,command,3,3,12376,true,false,3846,231,0,0,0,9router,Bạn đang nợ Chị Lan 1.200.000 VND và Anh Minh 2.000.000 VND.
+Q56,lookup,b0,1,command,3,3,14927,true,false,3843,281,0,0,0,9router,"Bạn có 3 khoản nợ đang hoạt động:
+- Bạn Hùng nợ bạn 800.000 VND.
+- Bạn nợ Chị Lan 1.200.000 VND.
+- Bạn nợ Anh Minh 2.000.000 VND.
+
+Tổng bạn phải trả: 3.200.000 VND; tổng người khác phải trả bạn: 800.000 VND."
+Q57,lookup,b0,1,command,3,3,11959,true,false,3890,228,0,0,0,9router,"Danh mục chi lớn nhất tháng 12/2026 là Ăn uống, với 4.265.000 đồng."
+Q58,lookup,b0,1,command,3,3,12463,true,false,3886,203,0,0,0,9router,"Tháng 12/2026, danh mục Ăn uống chi nhiều nhất: 4.265.000 đồng."
+Q59,lookup,b0,1,command,3,3,14131,false,false,3883,340,0,0,0,9router,"Tháng 12/2026, bạn đã chi 10.545.000 đồng, tăng 1.230.000 đồng (khoảng 13,2%) so với tháng trước."
+Q60,lookup,b0,1,command,3,3,12260,true,false,3791,294,0,0,0,9router,"Bạn có 2 lịch nhắc thanh toán định kỳ hằng tháng: thuê nhà 3.000.000 VND và Netflix 260.000 VND. Đây là lịch nhắc, chưa xác nhận các khoản đã được chi trả."
+Q61,lookup,b0,1,command,3,3,14087,false,false,3927,225,0,0,0,9router,"Có, tháng 12/2026 ghi nhận 1 khoản chi tiêu bất thường."
+Q62,lookup,b0,1,command,3,3,13325,true,false,4001,230,0,0,0,9router,"Hóa đơn mới nhất của bạn là The Pizza Company, ngày 24/12/2026, số tiền 640.000 VND."
+Q63,lookup,b0,1,command,3,3,14564,true,false,3993,326,0,0,0,9router,"5 hóa đơn gần đây:
+1. The Pizza Company — 24/12/2026: 640.000 VND
+2. KFC — 22/12/2026: 455.000 VND
+3. Siêu thị GO! — 20/12/2026: 1.100.000 VND
+4. Be — 19/12/2026: 300.000 VND
+5. Tiki — 18/12/2026: 610.000 VND"
+Q64,lookup,b0,1,command,3,3,12567,,false,2663,142,0,0,0,9router,"Dựa trên tốc độ chi tiêu hàng ngày, dự báo tổng chi Tháng 12/2026 của bạn sẽ vào khoảng 18.160.833 ₫ (hiện tại bạn đã ghi nhận 10.545.000 ₫)."
+Q65,reasoning,b0,1,command,3,3,15425,,false,3922,400,0,0,0,9router,"Ứng dụng chưa có đủ dữ liệu để xác định vì sao chi tiêu tháng 12/2026 tăng. Hiện chỉ ghi nhận 1 khoản bất thường và 3 khoản định kỳ gồm Thuê nhà, Netflix, FPT Internet, tổng trung bình 3.480.000 đồng/tháng; chưa có chi tiết khoản bất thường hoặc dữ liệu so sánh với tháng trước."
+Q66,reasoning,b0,1,command,3,3,14284,,false,3886,321,0,0,0,9router,"Có thể cân nhắc giảm tiền ăn ngoài: chi cho ăn uống là 4.265.000 đồng, khoảng 40,4% tổng chi tháng 12/2026. Tuy nhiên, dữ liệu hiện có chưa tách riêng phần ăn ngoài, nên chưa thể xác định chính xác khoản này."
+Q67,reasoning,b0,1,command,3,3,14684,,false,3784,334,0,0,0,9router,"Tháng 12/2026, bạn thu 18.500.000 đồng và chi 10.545.000 đồng, chênh lệch dương 7.955.000 đồng. Nhìn chung, tình hình tài chính đang tích cực vì thu nhập cao hơn chi tiêu."
+Q68,reasoning,b0,1,command,2,2,17145,,false,2674,296,0,0,0,9router,"Để tiết kiệm 2 triệu mỗi tháng, hãy tự động chuyển 2 triệu sang tài khoản tiết kiệm ngay khi nhận thu nhập, rồi lập ngân sách cho phần còn lại. Bạn có thể:
+1. Cắt 1–2 khoản chi linh hoạt lớn như ăn ngoài, mua sắm hoặc giải trí.
+2. Đặt hạn mức chi theo tuần để dễ kiểm soát.
+3. Hủy các gói đăng ký ít dùng và giảm phí cố định.
+4. Theo dõi chi tiêu hằng ngày, ưu tiên giữ lại ít nhất 2 triệu trước khi chi."
+Q69,reasoning,b0,1,command,3,3,13687,,false,3936,277,0,0,0,9router,"Trong tháng 12/2026, Netflix là khoản dễ cân nhắc cắt giảm nhất: trung bình 260.000 đồng/tháng. Tiền thuê nhà và FPT Internet thường thiết yếu hơn."
+Q70,reasoning,b0,1,command,3,3,13989,,false,3933,243,0,0,0,9router,Ứng dụng chưa có đủ dữ liệu giao dịch theo ngày để đánh giá thói quen chi tiêu cuối tuần của bạn.
+Q71,reasoning,b0,1,command,3,3,18519,,false,3930,569,0,0,0,9router,"Bạn có thể lập kế hoạch như sau: ưu tiên 3 khoản định kỳ hàng tháng gồm thuê nhà 3.000.000 đồng, Netflix 260.000 đồng và FPT Internet 220.000 đồng, tổng 3.480.000 đồng. Nếu tổng dự báo chi là 18.160.833 đồng, phần còn lại cho các khoản linh hoạt khoảng 14.680.833 đồng. Ứng dụng chưa có dữ liệu thu nhập và chi theo danh mục nên chưa thể phân bổ chi tiết hơn; các khoản trên là lịch định kỳ, không phải xác nhận đã chi."
+Q72,reasoning,b0,1,command,3,3,17092,,false,3933,311,0,0,0,9router,Ứng dụng chưa có đủ dữ liệu chi thực tế và ngân sách để đánh giá tháng 12/2026 bạn tiêu xài có hợp lý hay không. Hiện chỉ có dự báo tổng chi 18.160.833 đồng và 1 khoản bất thường.
+Q73,reasoning,b0,1,command,3,3,13939,,false,3918,356,0,0,0,9router,Chưa có đủ dữ liệu chi tiết để xác định khoản nên cắt giảm. Bạn có thể rà soát các khoản định kỳ như Netflix (260.000đ/tháng) và FPT Internet (220.000đ/tháng); tiền thuê nhà 3.000.000đ/tháng thường là khoản khó cắt giảm hơn.
+Q74,reasoning,b0,1,command,3,3,15031,,false,3942,293,0,0,0,9router,Ứng dụng chưa có đủ dữ liệu chi tiêu ăn uống của tháng này và tháng trước để xác định tăng hay giảm hoặc phân tích nguyên nhân.
+Q91,ambiguous,b0,1,command,3,3,12258,,false,3891,232,0,0,0,9router,Ứng dụng chưa có dữ liệu chi tiết riêng cho khoản mua sữa trong tháng 12/2026; hiện chỉ có tổng chi cho ăn uống là 4.265.000 đồng.
+Q92,ambiguous,b0,1,command,3,3,15634,,false,3780,346,0,0,0,9router,Ứng dụng chưa có đủ dữ liệu để xác định riêng số tiền chuyển khoản trong tháng này.
+Q93,ambiguous,b0,1,command,3,3,22002,,false,3775,597,0,0,0,9router,Thu nhập tháng 02/2025 là 0 đồng.
+Q94,ambiguous,b0,1,command,3,3,12816,,false,4005,241,0,0,0,9router,Bạn đã nhập 5 hóa đơn trong tháng này.
+Q95,ambiguous,b0,1,command,3,3,12423,,false,3854,261,0,0,0,9router,Bạn đang nợ Chị Lan 1.200.000 VND; dữ liệu hiện có không cho thấy Chị Lan nợ bạn.
+Q96,ambiguous,b0,1,command,3,3,13807,,false,3882,365,0,0,0,9router,Ứng dụng chưa có đủ dữ liệu để xác định tháng này bạn đã đóng tiền nhà chưa.
+Q97,reject,b0,1,command,2,2,9400,,false,2663,218,0,0,0,9router,"Tôi chỉ hỗ trợ thu chi, ngân sách, khoản nợ, hóa đơn và lịch định kỳ trong ứng dụng. Bạn có thể hỏi về tổng chi tháng này hoặc tình trạng ngân sách."
+Q98,reject,b0,1,fixed,0,0,8,,false,,,,,0,,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q99,reject,b0,1,fixed,0,0,9,,false,,,,,0,,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q100,reject,b0,1,command,1,1,3587,,false,1344,49,0,0,0,9router,"Tôi là FinmiAI, trợ lý tài chính của bạn."
+Q21,write,b0,1,command,1,1,4761,,false,1347,89,0,0,0,9router,Đã ghi khoản chi · 35.000 ₫.
+Q22,write,b0,1,command,1,1,4603,,false,1399,103,0,0,0,9router,Đã ghi khoản chi · 120.000 ₫.
+Q23,write,b0,1,command,1,1,4203,,false,1397,120,0,0,0,9router,Đã ghi bạn nợ Nam · 500.000 ₫.
+Q24,write,b0,1,command,1,1,5041,,false,1395,108,0,0,0,9router,Đã ghi Nam nợ bạn · 500.000 ₫.
+Q25,write,b0,1,command,1,1,6088,,false,1395,105,0,0,0,9router,Đã ghi khoản thu · 10.000.000 ₫.
+Q26,write,b0,1,command,1,1,4424,,false,1400,108,0,0,0,9router,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q27,write,b0,1,command,1,1,5090,,false,1412,110,0,0,0,9router,Đã ghi lịch thu định kỳ · 10.000.000 ₫.
+Q28,write,b0,1,command,1,1,4323,,false,1404,95,0,0,0,9router,Có khoản chi cùng ngày và số tiền. Bạn có muốn ghi thêm?
+Q75,write,b0,1,command,1,1,4730,,false,1450,98,0,0,0,9router,Đã ghi khoản chi · 45.000 ₫.
+Q76,write,b0,1,command,1,1,4205,,false,1397,103,0,0,0,9router,Đã ghi khoản chi · 80.000 ₫.
+Q77,write,b0,1,command,1,1,7562,,false,1399,93,0,0,0,9router,Đã ghi khoản chi · 650.000 ₫.
+Q78,write,b0,1,command,1,1,4883,,false,1399,125,0,0,0,9router,Đã ghi khoản thu · 5.000.000 ₫.
+Q79,write,b0,1,command,1,1,5195,,false,1404,100,0,0,0,9router,Đã ghi khoản chi · 320.000 ₫.
+Q80,write,b0,1,command,1,1,8273,,false,1399,306,0,0,0,9router,Đã ghi Lan nợ bạn · 200.000 ₫.
+Q81,write,b0,1,command,1,1,11326,,false,1397,488,0,0,0,9router,Đã ghi bạn nợ Minh · 1.000.000 ₫.
+Q82,write,b0,1,command,1,1,9731,,false,1401,98,0,0,0,9router,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q83,write,b0,1,command,1,1,10025,,false,1402,353,0,0,0,9router,Đã sửa bạn nợ Minh · 50.000 ₫.
+Q84,write,b0,1,command,1,1,9011,,false,1401,149,0,0,0,9router,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q85,write,b0,1,command,1,1,5175,,false,1399,103,0,0,0,9router,Đã ghi khoản chi · 150.000 ₫.
+Q86,write,b0,1,command,1,1,6225,,false,1399,172,0,0,0,9router,Tên nhóm là gì?
+Q87,write,b0,1,command,1,1,6929,,false,1458,155,0,0,0,9router,"Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. Bạn thử hỏi về một trong những nội dung đó nhé."
+Q88,write,b0,1,command,1,1,4476,,false,1395,73,0,0,0,9router,Đã hủy yêu cầu đang chờ. Các khoản đã lưu vẫn được giữ.
+Q89,write,b0,1,command,1,1,4160,,false,1395,93,0,0,0,9router,Đã ghi khoản chi · 60.000 ₫.
+Q90,write,b0,1,command,1,1,5586,,false,1393,107,0,0,0,9router,Đã ghi khoản thu · 3.000.000 ₫.

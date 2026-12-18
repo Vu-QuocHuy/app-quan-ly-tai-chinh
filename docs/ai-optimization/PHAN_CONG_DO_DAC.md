@@ -1,183 +1,112 @@
-# Phân công việc còn lại (nhóm 4), cập nhật 17/12/2026
+# Phân công việc còn lại (nhóm 4), cập nhật 18/12/2026
 
-Đây là **tài liệu duy nhất** để chia việc. Kết quả đo đã có nằm ở [TONG_HOP_TV4_DO_DAC_VA_VIEC_CON_LAI.md](TONG_HOP_TV4_DO_DAC_VA_VIEC_CON_LAI.md); hướng dẫn kỹ thuật bộ đo ở [tool/device_bench/README.md](../../tool/device_bench/README.md).
+Đây là **tài liệu duy nhất** để chia việc. Bản trước (17/12) đã xong gần hết; mục 1 ghi những gì đã có, mục 3 là việc còn lại.
 
-## 1. Đã xong (không cần làm lại)
+## 1. Đã xong
 
 | Phần | Kết quả | Ai |
 |---|---|---|
-| Bộ đo trong app (AI Lab → Đo trên máy) và các script đo | Đã merge vào `feat/optimization` (PR #13) | TV4 |
-| OCR trên Redmi Note 11, 30 ảnh MC-OCR | p50 3,69 s, p95 7,44 s, tổng tiền 30/30, ngày 28/30, cửa hàng 30/30 | TV4 |
-| Tối ưu mới: nhận dạng chữ song song 4 dòng | p50 5,24 s xuống 3,69 s, kết quả giống hệt 30/30 ảnh; chạy 60 lượt không giảm xung | TV4 |
-| Giọng nói trên Redmi, 30 câu tự ghi | p50 306 ms, RTF 0,103, WER 3,2% trên 28 câu tiếng Việt, RAM 318 MB | TV4 |
-| Màn **Demo trước/sau: đọc hóa đơn** trong AI Lab | Chạy cách cũ và cách mới trên cùng ảnh, hiện thời gian, kết quả và đúng/sai | TV4 |
-| Cấu hình Supabase, APK có đăng nhập | `finmi_ailab_supabase_profile.apk`, đã cài lên Redmi | TV4 |
-| Báo cáo Word | Đã điền số OCR, giọng nói trên Redmi; viết mục 3.1.6 và Bảng 4.4 | TV4 |
+| Đo chat 100 câu B0 và B1 trên Redmi (D2) | Lượt gọi LLM 223 xuống 49 (−78%), token −81%, p95 17,1 s xuống 10,9 s, đúng số liệu 33/37 lên 37/37, 0 lệnh ghi định tuyến nhầm. Dữ liệu: [chat_100_20261218](data/device_redmi_note11/chat_100_20261218/README.md) | TV4 |
+| Cải thiện chat trước khi đo (nhánh `feat/tv4-d2-chat`) | Bỏ lượt gọi thừa cho 10 câu chỉ đọc; ghi khoản chi/thu đơn giản ngay trên máy; đọc số bằng chữ ("ba mươi lăm nghìn"); từ chối ngay câu ngoài phạm vi; "hóa đơn gần đây" sắp theo ngày hóa đơn; bộ đo chạy câu đọc trước, câu ghi sau | TV4 |
+| Giá trị kỳ vọng tháng 12 (D3) | Đã sửa Q03, Q12 trong `seed_expectations.json` | TV4 |
+| Tệp mô hình trong APK (B1) | KIE đúng bản v2 (TV1). Nhận dạng chữ là bản INT8 gốc, MD5 `42ebb461…`, thay lại ngày 12/12 (TV4 kiểm) | TV1, TV4 |
+| B3, B4 | Theo đề xuất của TV1, các ô Whisper, PhoWhisper, PP-OCRv6 ghi "không đo". Đã rà code OCR song song | TV1 |
+| Báo cáo bản v3 | Đã điền Bảng 4.1, 5.1, Hình 3.3; sửa phần 9Router (không còn dự phòng Gemini); bỏ các chỗ ghi "thẻ xác nhận" cho lệnh ghi vì app đang ghi ngay | TV4 |
 
-Báo cáo còn **20 ô `{{...}}`**. Các việc dưới đây lấp hết các ô đó.
+Báo cáo v3 còn **2 ô `{{...}}`** trong nội dung (B5, C5), tên thành viên ở trang bìa (D5) và 1 hình chờ (B6).
 
-## 2. Gửi gì cho ai (TV4 làm trước khi giao việc)
+## 2. Có cần đo thêm không
 
-| Người | Nhận |
-|---|---|
-| Cả nhóm | Tài liệu này; link Drive có `finmi_ailab_supabase_profile.apk`; nhánh `feat/optimization` đã gồm PR `feat/tv4-demo-voice` |
-| TV2 | Thêm `supabase.local.json` (gửi riêng) cho C3 |
-| TV3 | Quyền vào Supabase Dashboard của dự án dev (TV3 đang giữ) |
-| TV1 | Không cần thêm gì |
+| Phép đo | Cần không | Lý do |
+|---|---|---|
+| Chấm tay 30 câu suy luận và mơ hồ (C5) | **Bắt buộc** | Chấm tự động chỉ phủ 37 câu số liệu. Không có C5 thì không chứng minh được CH-2 không làm giảm chất lượng câu trả lời |
+| Đo chat lượt thứ hai | Nên làm nếu còn 1 ngày | Hiện mỗi cấu hình chỉ 1 lượt. Lượt thứ hai cho biết số có ổn định không. Mỗi tài khoản chỉ đủ hạn mức cho 1 lượt B0 mỗi ngày |
+| OCR trên 313 ảnh MC-OCR test bằng điện thoại | Không bắt buộc | Độ đúng đã đo trên máy tính với tập lớn; Redmi đo 30 ảnh cho độ trễ. Chỉ làm nếu thừa thời gian |
+| Máy ảo Android 16/17 (A4) | Không bắt buộc | Báo cáo ghi "không thử"; làm thì TV4 sửa lại dòng đó |
 
-Sau khi kéo code mới: `git checkout feat/optimization && git pull`, rồi mới tách nhánh `feat/tvX-<việc>`.
-
-## 3. Thứ tự làm
-
-Việc ở bước sau **chờ** việc ở bước trước có ghi trong cột "Chờ". Việc không ghi "Chờ" thì làm ngay, song song.
+## 3. Việc còn lại
 
 ```
-BƯỚC 1 (làm ngay, song song)
-  TV3  A1 Kiểm tra/deploy server ai-api + biến môi trường ─┐
-  TV3  A2 Tạo 2 tài khoản demo, chạy seed, gửi bảng kết quả ┤
-  TV3  A3 Gửi lý do bỏ 9Router/dự phòng cho báo cáo          │
-  TV1  B1 Xác nhận MD5 tệp KIE                              │
-  TV4  D1 Merge PR feat/tv4-demo-voice, gửi APK và tài liệu  │
-                                                            ▼
-BƯỚC 2 (sau A1, A2)
-  TV4  D2 Chạy thử 40 câu, rồi đo chat 100 câu B0 rồi B1 trên Redmi
-  TV4  D3 Cập nhật giá trị kỳ vọng tháng 12 (seed_expectations.json)
-  TV1  B2 Nếu B1 sai tệp: thay tệp KIE → TV4 đo lại OCR 30 ảnh
-                                                            ▼
-BƯỚC 3 (sau D2; việc của TV1 và máy ảo làm được từ bước 1)
-  TV2  C2 Phân tích câu chat trả lời sai
-  TV2  C3 Chạy thử demo web B0/B1 cho buổi báo cáo
-  TV1  B3 Đo p50 Whisper/PhoWhisper/Zipformer bản tác giả, ô PP-OCRv6
-  TV1  B4 Xem lại code OCR song song
-  TV3  A4 Thử APK trên máy ảo Android 16/17 trang 16 KB
-                                                            ▼
-BƯỚC 4 (khi mọi số đã có)
-  TV4  D4 Điền nốt báo cáo, gửi bản cuối
-  Cả nhóm  E1 Soát phần mình, E2 merge PR, E3 tập demo
+Làm ngay, song song
+  TV2  C5 Chấm tay 30 câu              ─┐
+  TV2  C6 Review PR feat/tv4-d2-chat     │
+  TV1  B5 Số liệu phân tích lỗi tổng tiền │
+  TV1  B6 Hình 3.5 (hoặc bỏ)             │
+  TV3  A5 Đổi mật khẩu demo, xóa khỏi repo
+  TV4  D5 Tên thành viên ở trang bìa     │
+                                         ▼
+Sau C5, B5, B6
+  TV4  D6 Điền nốt, gửi báo cáo bản cuối
+  Cả nhóm  E1 Soát, E2 merge, E3 tập demo
+Sau khi chốt số (không đo lại)
+  TV2  C7 Sửa lỗi chat: xác nhận trước khi ghi, trả nợ, báo hết hạn mức
 ```
 
-## 4. Việc của từng người
+### TV1
 
-Mỗi việc có **Chờ** (phải có gì trước) và **Xong khi** (gửi lại gì để coi là xong). Gửi kết quả vào nhóm chat và thư mục Drive "Do dac".
+**B5. Tỉ lệ sai tổng tiền do chọn nhầm dòng** (ô tô vàng ở Mục 3.2.1). Chờ: không.
+- Từ kết quả chấm MC-OCR trên máy tính, đếm trong các ảnh sai tổng tiền: bao nhiêu ảnh có số đúng nằm trong văn bản OCR (lỗi chọn dòng), bao nhiêu ảnh đọc sai chữ.
+- Xong khi: gửi "x/y ảnh sai tổng tiền có số đúng trong văn bản OCR" kèm tên tệp kết quả. Không có số thì báo để TV4 viết lại câu đó không dùng tỉ lệ.
 
-### TV3: nền tảng (việc chặn, làm đầu tiên)
+**B6. Hình 3.5: đường cong độ phủ và độ chính xác theo mức tin cậy.** Chờ: không.
+- Trục ngang: tỉ lệ ảnh được tự chốt. Trục dọc: độ đúng tổng tiền của phần được tự chốt. Mỗi cấu hình một đường (trước và sau khi thêm bằng chứng số học) nếu có số.
+- Xong khi: gửi ảnh PNG và tệp số liệu. Không kịp thì báo để TV4 bỏ hình.
 
-**A1. Kiểm tra và deploy `ai-api` lên dự án Supabase dev**. Chờ: không.
-- Hàm `ai-api` đang chạy (đã kiểm tra: trả "Chỉ hỗ trợ POST"), nhưng chưa rõ là bản mới hay cũ. Deploy lại từ `feat/optimization`, bản này có commit `bbf3cd1` thêm số token vào phản hồi:
-  ```powershell
-  supabase functions deploy ai-api --project-ref <project-ref của dev>
-  ```
-- Áp các migration còn thiếu (`supabase db push`), nhất là `20261112100000_ai_optimization_platform.sql`, `20261128100000_ai_flags_unify.sql` và `20261217100000_cleanup_unused_feature_flags.sql`.
-- Đặt secrets: `AI_EXPOSE_USAGE_META=true`, `AI_ALLOW_DEBUG_HEADERS=true`. Chat gọi qua 9Router (commit `97ad1f8`): kiểm tra đã có `NINER_ROUTER_API_KEY` và `NINER_ROUTER_MODEL`; `NINER_ROUTER_BASE_URL` mặc định `https://finmi.ddns.net/v1`.
-- Xong khi: nhắn nhóm "đã deploy, commit `<mã>`" để TV4 chạy thử (D2).
+**B7. Mở PR bản sửa giải phóng bitmap** (từ B4). Không chặn báo cáo.
 
-**A2. Tạo tài khoản demo và nạp dữ liệu mẫu.** Chờ: không (làm cùng lúc A1).
-- Supabase Dashboard → Authentication → Add user: `demo-b0@<miền>` và `demo-b1@<miền>`, bật Auto Confirm. Email **phải bắt đầu bằng `demo-`**.
-- Với từng tài khoản: mở `tool/demo/seed_demo_account.sql`, thay UUID ở dòng `EDIT HERE`, dán **toàn bộ** file vào SQL editor, chạy một lần.
-- Xong khi: gửi **riêng** cho TV4 email + mật khẩu hai tài khoản, và chụp/chép **bảng kết quả cuối** của script (cột `key | vnd_digits`) cho cả hai lần chạy.
-- Chi tiết: [tool/demo/README.md](../../tool/demo/README.md).
+### TV2
 
-**A3. Xác nhận nội dung về 9Router và cơ chế dự phòng.** Chờ: không.
-- Commit `4a71619` (17/12) đã bỏ 9Router, cơ chế chuyển dự phòng sang Gemini, cờ `ai.router.failover` và mục "Lỗi giả lập" trong AI Lab. Việc "chạy thử failover thật" vì vậy **bỏ**.
-- Xong khi: gửi TV4 2 đến 3 câu nêu lý do bỏ (để đưa vào Bảng 5.2 và Mục 5.2), và xác nhận migration `20261217100000_cleanup_unused_feature_flags.sql` đã áp lên dev.
+**C5. Chấm tay 30 câu suy luận và mơ hồ.** Chờ: không. **Việc chặn báo cáo.**
+- Mở [cham_tay_suy_luan.csv](data/device_redmi_note11/chat_100_20261218/cham_tay_suy_luan.csv) (Excel đọc được). Mỗi dòng có câu hỏi, câu trả lời B0 và B1 đặt cạnh nhau.
+- Điền `diem_b0`, `diem_b1` theo thang: **2** đúng số liệu và trả lời đúng ý; **1** đúng một phần hoặc lan man; **0** sai số liệu, từ chối nhầm, hoặc không trả lời câu hỏi. Đối chiếu số liệu với `tool/demo/seed_expectations.json` (tháng 12/2026).
+- Ghi lý do ngắn ở cột `ghi_chu` cho mọi câu dưới 2 điểm.
+- Xong khi: gửi lại file đã điền. TV4 tính tổng điểm và điền ô "chấm tay" ở Bảng 5.1.
 
-**A4. Thử tương thích Android 16/17, trang bộ nhớ 16 KB.** Chờ: không (cần máy đủ mạnh và tải ảnh máy ảo vài GB; ai có máy mạnh thì làm thay).
-- Android Studio → Device Manager → tạo máy ảo Android 16 (API 36) chọn ảnh hệ thống có chữ **"16 KB Page Size"**. Cài `finmi_ailab_supabase_profile.apk` (kéo thả tệp vào cửa sổ máy ảo). Không cần đăng nhập: bấm **AI Lab** ở góc dưới.
-- Kéo thả một ảnh hóa đơn bất kỳ vào cửa sổ máy ảo (ảnh vào thư mục Download). Mở AI Lab → **Demo trước/sau: đọc hóa đơn** → **Thư viện** → chọn ảnh → **Chạy so sánh**. Thử thêm nút **Giọng nói** trong màn Chat nếu đã đăng nhập.
-- Xong khi: gửi tên ảnh máy ảo, kết quả `adb shell getconf PAGE_SIZE`, file zip phiên đo và ảnh chụp màn hình (hoặc mô tả lỗi). Dùng cho dòng máy ảo ở Bảng 2.3.
+**C6. Review PR `feat/tv4-d2-chat` vào `feat/optimization`.** Chờ: TV4 tạo PR.
+- Phần chat là việc của TV2. Đọc kỹ `chat_routing_rules.dart` (luật chỉ đọc mới), `local_write_parser.dart` (ghi trên máy) và `chat_screen.dart` (chỗ nối vào luồng). Thử vài câu trên app.
+- Xong khi: approve hoặc ghi góp ý trên PR.
 
-### TV1: OCR và mô hình
+**C7. Sửa lỗi chat phát hiện khi đo.** Chờ: báo cáo đã chốt số. Các sửa này đổi hành vi chat, nên làm sau khi chốt số và **không đo lại**.
+1. Lệnh ghi qua chat được lưu ngay, không hỏi xác nhận (cả B0 và B1).
+2. "Tôi trả nợ anh Minh 1 triệu" tạo thêm khoản nợ mới. Cần loại lệnh trả nợ gọi `recordPayment` của `debt_repository`, và sửa cả prompt trong `supabase/functions/ai-api`.
+3. Hết hạn mức (`AI_COST_BUDGET_EXCEEDED`) thì app báo "ngoại tuyến". Nên báo rõ "đã hết lượt AI hôm nay".
 
-**B1. Xác nhận tệp KIE đóng gói trong APK.** Chờ: không. **Việc chặn.**
-- So MD5 của tệp KIE trong `assets` của APK với bản gốc và bản tinh chỉnh.
-- Xong khi: gửi 3 mã MD5 và kết luận "đúng tệp" hoặc "sai tệp". Dùng cho đoạn tô vàng ở Mục 3.1 và Bảng 5.3.
+**C3. Demo web B0/B1** (từ bản 17/12). Không kịp thì demo chat B0/B1 bằng AI Lab trên điện thoại.
 
-**B2. Nếu B1 là sai tệp: thay tệp.** Chờ: B1.
-- Mở PR thay tệp vào `feat/optimization`, báo TV4 để build lại APK và đo lại OCR 30 ảnh trên Redmi (mất khoảng 15 phút).
+### TV3
 
-**B3. Điền số mô hình trên máy tính.** Chờ: không.
-- p50 của Whisper-tiny FP32, PhoWhisper-tiny FP32 và Zipformer INT8 bản tác giả trên Finmi-FinVoice 120 câu, cùng máy và cách đo như các dòng đã có (3 luồng). Thêm "Số tiền đúng" cho Zipformer bản tác giả.
-- CER của PP-OCRv6 tinh chỉnh (ô trống ở Bảng 3.1).
-- Thông tin bài báo hoặc kho mã gốc của VieSVTR để đưa vào tài liệu tham khảo.
-- Xong khi: gửi bảng số kèm lệnh đã chạy.
+**A5. Đổi mật khẩu hai tài khoản demo.** Chờ: không.
+- Mật khẩu đang nằm trong `PHAN_CONG_NHOM4_17-12.md` ở gốc repo (commit `e56b1db`). Đổi mật khẩu trên Supabase, xóa mật khẩu khỏi tệp đó bằng một commit mới, gửi mật khẩu mới riêng cho TV4.
 
-**B4. Xem lại code OCR song song.** Chờ: không.
-- Đọc `LocalReceiptOcrEngine.kt` (hàm `recognizeAll`, pool 4 luồng), đã merge qua PR #14. Đây là phần TV1 phụ trách nên cần TV1 xác nhận.
-- Xong khi: nhắn "đồng ý" hoặc mở PR sửa.
+**A6. Ghi chú hạn mức cho lần đo sau.** Máy chủ có **hai** lớp hạn mức mỗi tài khoản mỗi ngày (giờ UTC, đặt lại lúc 7:00 giờ Việt Nam): `ai_usage_daily` (500 request) và `ai_cost_usage` (1.000 đơn vị, mỗi lượt chat tốn 2). Muốn đo lại trong ngày thì xóa dòng hôm nay của tài khoản demo ở **cả hai** bảng.
 
-### TV2: chat
+**A4. Máy ảo Android 16/17 trang 16 KB** (không bắt buộc).
 
-**C1. Đọc lại phần chat trong PR đã merge.** Chờ: D1.
-- Xem nhanh màn demo, `pull_voice.py` và cách chấm giọng nói mới trong PR `feat/tv4-demo-voice`; góp ý nếu thấy sai. Không chặn ai.
+### TV4 (Dương)
 
-**C2. Phân tích câu chat trả lời sai.** Chờ: D2 (TV4 gửi file zip chat).
-- Lọc các dòng `contains_expected=false` trong `chat_100.csv`, phân loại: do định tuyến, do mô hình, hay do dữ liệu mẫu.
-- Xong khi: gửi bảng ngắn: mã câu, B0 hay B1, nguyên nhân, đề xuất sửa nếu có.
+**D5. Tên và mã sinh viên ở trang bìa.** Chờ: không.
 
-**C3. Chạy thử demo web B0/B1 cho buổi báo cáo.** Chờ: A1, A2.
-- Cần: `config/supabase.local.json` (TV4 gửi riêng), Flutter, Python, Chrome.
-- Chạy `powershell -File tool/run_dual_instances.ps1 -Metrics` ở thư mục gốc repo: mở bản B0 (cổng 8080), B1 (cổng 8081), trang điều khiển `http://localhost:8090/` và trang số liệu `metrics.html`. Chờ hai bản biên dịch xong rồi tải lại trang.
-- Đăng nhập `demo-b0@...` ở khung B0, `demo-b1@...` ở khung B1 (xem [tool/demo/README.md](../../tool/demo/README.md)), gửi cùng một câu từ trang điều khiển.
-- Xong khi: gửi ảnh chụp hai bản trả lời cùng một câu, kèm độ trễ và token. Nếu không chạy được thì ghi rõ lỗi để cả nhóm quyết định chỉ demo trên điện thoại.
+**D6. Báo cáo bản cuối.** Chờ: C5, B5, B6.
+- Điền điểm chấm tay, câu B5, Hình 3.5 (hoặc bỏ), rồi gửi Word và PDF.
 
-**C4 (nên làm nếu kịp). Đổi số đọc thành chữ số sau nhận dạng giọng nói.** Chờ: không.
-- Đo trên Redmi cho thấy mô hình trả "ba mươi lăm nghìn", còn `quick_transaction_parser.dart` chỉ đọc "35k". Thêm bước đổi số dạng chữ thành chữ số trước khi đưa câu vào ô chat, nhận cả "ca"/"ka" là nghìn. Có thể dùng lại logic `extract_amounts` trong `tool/device_bench/summarize_device_bench.py`.
-- Xong khi: PR có test cho các câu Q21 đến Q81 trong bộ 30 câu ghi âm.
+### Cả nhóm
 
-### TV4: Dương (giữ Redmi, tổng hợp báo cáo)
+- **E1. Soát báo cáo v3:** TV1 chương 3 và Mục 4.3; TV2 Mục 4.1, 4.2 và Bảng 4.1; TV3 Mục 2.5 và 5.2. Góp ý bằng bình luận trong Word.
+- **E2. Merge:** `feat/tv4-d2-chat` vào `feat/optimization` sau khi TV2 review.
+- **E3. Tập demo:** OCR trước/sau trên Redmi (chế độ máy bay), chat B0/B1, nhập giọng nói ("chi ba mươi lăm nghìn cà phê" giờ được ghi ngay trên máy).
 
-**D1. Merge PR `feat/tv4-demo-voice` → `feat/optimization`, gửi tệp theo mục 2.** Chờ: không.
-
-**D2. Đo chat B0/B1 trên Redmi.** Chờ: A1, A2.
-1. Đăng nhập bằng `demo-b1@...` trên Redmi, chờ đồng bộ xong.
-2. Chạy thử: Chat → AI Lab → **40 câu**, **1 lần**, **B0 rồi B1** → Chạy. Sau vài câu, ô **Token** phải tăng. Nếu vẫn 0: báo TV3 kiểm tra lại A1.
-3. Đo thật: **100 câu**, **B0 rồi B1**. Giữ màn hình sáng, có mạng (20 đến 40 phút).
-4. **Lưu vào phiên đo** → Đo trên máy → **Đóng gói kết quả** → `python tool/device_bench/adb_sync.py pull`, gửi file zip cho TV2.
-
-**D3. Cập nhật giá trị kỳ vọng tháng 12.** Chờ: A2 (bảng kết quả seed).
-- Sửa `tool/demo/seed_expectations.json` theo bảng (nhất là Q06, Q12 so với tháng trước), chạy `python tool/demo/check_seed_expectations.py`, rồi chấm lại chat.
-
-**D4. Điền nốt báo cáo.** Chờ: D2, B1, B3, A3, A4.
-- Bảng 4.1, dòng CH-1, CH-2 (Bảng 5.1); Bảng 4.3; Bảng 5.2 dòng 9Router (theo A3); Bảng 2.3 dòng máy ảo; Bảng 5.3 dòng tệp KIE.
-- Xong khi: báo cáo không còn ô `{{...}}`, gửi bản Word và PDF cho cả nhóm.
-
-### Cả nhóm (bước 4)
-
-- **E1. Soát báo cáo:** mỗi người đọc phần mình phụ trách (TV1: chương 3 và Mục 4.3; TV2: Mục 4.1, 4.2; TV3: Mục 2.5, 5.2), góp ý bằng bình luận trong Word. TV4 sửa.
-- **E2. Merge:** các PR vào `feat/optimization` sau khi có người review; thống nhất về commit revert `0b29cc3` trên `main` trước khi gộp `feat/optimization` vào `main`.
-- **E3. Tập demo:** OCR trước/sau trên Redmi (chiếu bằng `scrcpy`, bật chế độ máy bay), chat B0/B1 trên web (nếu C3 chạy được), nhập giọng nói trực tiếp.
-
-## 5. Tóm tắt theo người
+## 4. Tóm tắt theo người
 
 | Người | Làm ngay | Làm sau |
 |---|---|---|
-| TV1 | B1 MD5 KIE, B3 số mô hình | B2 thay tệp (nếu sai), B4 review code OCR, E1 |
-| TV2 | C1 đọc lại PR, C4 (nếu kịp) | C2 phân tích câu sai, C3 demo web, E1 |
-| TV3 | A1 deploy server, A2 tài khoản demo, A3 ghi chú bỏ 9Router, A4 máy ảo 16 KB | E1 |
-| TV4 | D1 merge PR, gửi tệp | D2 đo chat, D3 giá trị kỳ vọng, D4 điền báo cáo, E3 |
+| TV1 | B5 số phân tích lỗi, B6 Hình 3.5 | B7 PR bitmap, E1 |
+| TV2 | **C5 chấm tay 30 câu**, C6 review PR | C7 sửa lỗi chat, C3 demo, E1 |
+| TV3 | A5 đổi mật khẩu demo | A4 máy ảo (nếu kịp), E1 |
+| TV4 | D5 trang bìa | D6 báo cáo bản cuối, E3 |
 
-## 6. Tệp và quy ước
+## 5. Quy ước
 
-| Tệp | Dùng cho | Lấy ở đâu |
-|---|---|---|
-| `finmi_ailab_supabase_profile.apk` | Mọi việc trên Android: đăng nhập, chat, AI Lab, đo trên máy, màn demo. Chạy trên máy thật và máy ảo; AI Lab dùng được cả khi chưa đăng nhập | Drive nhóm (không đưa lên git) |
-| `config/supabase.local.json` | Chạy bản web (C3) hoặc tự build APK | Gửi riêng, **không commit** |
-
-Bản `finmi_ailab_profile.apk` cũ (không đăng nhập) không cần dùng nữa.
-
-- **Kết quả đo:** file zip do app tạo, đổi tên `finmi_bench_<TVx>_<máy>.zip`, để vào thư mục Drive "Do dac". Không sửa nội dung trong zip.
-- **Code:** nhánh `feat/tvX-<việc>` tách từ `feat/optimization`, PR vào `feat/optimization`. Không đẩy thẳng vào `main`.
-- **Bí mật:** không commit `config/supabase.local.json`, khóa API, `.env`; mật khẩu tài khoản demo chỉ gửi riêng.
-- **Máy ảo:** số độ trễ, RAM, nhiệt trên máy ảo không dùng cho báo cáo (CPU máy ảo là CPU máy tính); độ đúng, chat, tương thích thì dùng được.
-
-## 7. Lỗi hay gặp
-
-| Hiện tượng | Cách xử lý |
-|---|---|
-| Cài APK qua cáp trên Xiaomi báo `INSTALL_FAILED_USER_RESTRICTED` | Bấm "Cài đặt" trên điện thoại khi hộp thoại hiện ra (bật "Cài đặt qua USB" trong Tùy chọn nhà phát triển nếu chưa bật) |
-| Mở app báo "Cần cấu hình tài khoản" | Đang dùng APK không có Supabase; dùng `finmi_ailab_supabase_profile.apk` |
-| Mục "Đo trên máy" báo 0 ảnh | Mở AI Lab → Đo trên máy trước khi push (app tự tạo thư mục), push xong bấm "Quét lại" |
-| Báo `Permission denied` ở thư mục bench | `adb shell rm -rf /sdcard/Android/data/vn.hoadoninsight.hoadon_insight/files/bench`, mở lại "Đo trên máy", push lại |
-| Chat chạy nhưng ô Token vẫn 0 | Server chưa có bản mới hoặc chưa bật `AI_EXPOSE_USAGE_META` (A1) |
-| Banner báo LỆCH CỜ, hoặc "B0 rồi B1" không đổi được cờ | Server chưa bật `AI_ALLOW_DEBUG_HEADERS` (A1) |
-| `pull_voice.py` báo không thấy bản ghi | Mở app Ghi âm ghi ít nhất một câu; trên HyperOS tệp nằm ở `/sdcard/Android/data/com.android.soundrecorder/files` (script đã dò thư mục này) |
+- **Code:** nhánh `feat/tvX-<việc>` tách từ `feat/optimization`, PR vào `feat/optimization`.
+- **Bí mật:** không commit `config/supabase.local.json`, khóa API, `.env`, mật khẩu.
+- **APK:** `finmi_ailab_supabase_profile.apk` (build 18/12, có các thay đổi chat mới) trên Drive nhóm.
+- **Đo chat lại:** làm đúng quy trình trong [README của dữ liệu đo](data/device_redmi_note11/chat_100_20261218/README.md): reset tài khoản, xóa dữ liệu app, tạo 3 khoản nợ, chạy "Chỉ B0" và "Chỉ B1" trên hai tài khoản trong cùng một ngày. Không đóng màn chat khi đang chạy.
