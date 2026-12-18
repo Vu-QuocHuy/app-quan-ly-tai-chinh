@@ -33,6 +33,7 @@ import '../theme/app_tokens.dart';
 import '../../shared/widgets/finmi_brand.dart';
 import '../../shared/widgets/finmi_assistant_button.dart';
 import 'finmi_actions.dart';
+import '../../features/ai_lab/ai_lab_config.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({required this.navigationShell, super.key});
@@ -257,7 +258,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   Widget build(BuildContext context) {
-    if (kDebugMode) {
+    if (AiLabConfig.tooling) {
       // AI Lab sample receipts go through the same path as a picked image.
       ref.listen<XFile?>(aiLabImportRequestProvider, (_, image) {
         if (image == null) return;

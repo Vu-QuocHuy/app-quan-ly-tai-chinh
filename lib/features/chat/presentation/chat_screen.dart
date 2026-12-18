@@ -37,6 +37,7 @@ import 'voice_waveform.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../shared/errors/error_presenter.dart';
 import '../../../shared/widgets/app_callout.dart';
+import '../../ai_lab/ai_lab_config.dart';
 
 /// Câu hỏi nhanh hiển thị trên ô nhập, xếp theo mức độ hay dùng. Mỗi câu phải
 /// khớp một ý định mà LocalChatAssistant hiểu được để vẫn trả lời khi offline.
@@ -163,7 +164,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           .clearAll(includeLegacy: true)
           .catchError((Object _) {}),
     );
-    if (kDebugMode) {
+    if (AiLabConfig.tooling) {
       // A question may already be waiting when the screen opens.
       WidgetsBinding.instance.addPostFrameCallback((_) => _drainAiLabPrompt());
     }
@@ -227,7 +228,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // Keep routing flags loaded while the user types, so _send reads them
     // synchronously instead of falling back to defaults.
     ref.watch(featureFlagsProvider);
-    if (kDebugMode) {
+    if (AiLabConfig.tooling) {
       ref.listen<String?>(
         aiLabPromptRequestProvider,
         (_, next) => _drainAiLabPrompt(),
@@ -795,11 +796,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  /// AI Lab (debug): send the question requested by the control panel, batch
+  /// AI Lab (debug, or profile with AI_LAB=true): send the question requested by the control panel, batch
   /// runner or bridge through the normal send path. While the screen is busy
   /// the request stays pending and is retried when the turn ends.
   void _drainAiLabPrompt() {
-    if (!kDebugMode || !mounted) return;
+    if (!AiLabConfig.tooling || !mounted) return;
     final prompt = ref.read(aiLabPromptRequestProvider);
     if (prompt == null ||
         _sending ||
@@ -815,7 +816,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// AI Lab (debug): remember how the last assistant message was served.
   void _recordAiLabTurn() {
-    if (!kDebugMode) return;
+    if (!AiLabConfig.tooling) return;
     final event = AiTelemetry.instance.events
         .where((item) => item.event == 'chat_turn')
         .lastOrNull;
