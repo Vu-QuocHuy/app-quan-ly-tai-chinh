@@ -99,7 +99,7 @@ và chuẩn hóa mọi khoảng trắng (NBSP, NNBSP) về dấu cách.
 | --- | --- | --- | --- |
 | `expense_total_current` | `10.545.000` | Q01, Q06, Q30 | tổng hóa đơn `confirmed` tháng này (18 dòng `c`) |
 | `expense_total_previous` | `9.315.000` | Q06 | tổng tháng trước (14 dòng `p`) |
-| `expense_total_2026_10` | `9.315.000` | Q12 | cố ý bằng tháng trước: tháng 10/2026 là `p` (chạy trong 11/2026) hoặc bản sao `f` |
+| `expense_total_2026_10` | `10.545.000` | Q12 | phụ thuộc tháng chạy: tháng 10/2026 là `q` khi chạy trong 12/2026 (bằng tháng này), là `p` khi chạy trong 11/2026 (9.315.000) |
 | `income_total_current` | `18.500.000` | Q02, Q30, Q31, Q34 | 15.000.000 lương + 3.500.000 thưởng, tháng này |
 | `budget_remaining_current` | `12.000.000` | Q03 | tổng hạn mức tháng này. **App không in số còn lại** (chỉ "Đã chi A trên tổng ngân sách B (x%)"); còn lại = 1.455.000, nhưng giá trị kỳ vọng dùng B để câu cục bộ cũng đạt |
 | `top_category_current` | `4.265.000` | Q05 | Ăn uống là danh mục lớn nhất (tiếp theo Tiện ích 3.220.000, Mua sắm 1.500.000) |
