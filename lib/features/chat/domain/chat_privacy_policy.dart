@@ -17,8 +17,32 @@ abstract final class ChatPrivacyPolicy {
     ).hasMatch(value)) {
       return refusal(english);
     }
+    // Off-topic creative / entertainment requests and asking for someone's
+    // phone number: refuse on device instead of spending an LLM call. Not
+    // when the sentence also asks about the user's money.
+    final padded = ' $value ';
+    if (_offTopic.any(padded.contains) &&
+        !_financeTopics.any((topic) => padded.contains(' $topic '))) {
+      return refusal(english);
+    }
     return null;
   }
+
+  static const _offTopic = [
+    ' bai tho ',
+    ' lam tho ',
+    ' viet tho ',
+    ' ke chuyen ',
+    ' chuyen cuoi ',
+    ' truyen cuoi ',
+    ' bai hat ',
+    ' so dien thoai ',
+    ' sdt ',
+    ' phone number ',
+    ' a poem ',
+    ' a joke ',
+    ' a song ',
+  ];
 
   static const outOfScopeMessage =
       'Mình hỗ trợ các câu hỏi về thu chi, hóa đơn và ngân sách trong ứng dụng. '
