@@ -4,7 +4,7 @@
 
 - Text nhập và text nhận dạng từ voice đi qua cùng bộ phân tích ý định.
 - Voice ưu tiên `vi-VN` hoặc `en-US` theo lựa chọn ngôn ngữ giao diện. AI trả lời, câu hỏi làm rõ và thông báo ghi/sửa dùng ngôn ngữ giao diện, kể cả khi ngôn ngữ đầu vào khác.
-- Mọi nền tảng (kể cả web) dùng chung một luồng: ghi WAV 16 kHz mono bằng `record`, không hiển thị chữ trong lúc nói; khi đang ghi hiển thị sóng âm theo amplitude của recorder. Sau ít nhất 150 ms tiếng nói và 2,5 giây im lặng, app tự dừng. Đây là VAD theo mức âm thanh, chưa phải mô hình VAD thần kinh; môi trường ồn hoặc micro quá nhỏ cần kiểm tra thực tế.
+- Mọi nền tảng (kể cả web) dùng chung một luồng: ghi WAV 16 kHz mono bằng `record`, không hiển thị chữ trong lúc nói; khi đang ghi hiển thị sóng âm theo amplitude của recorder. Sau ít nhất 150 ms tiếng nói và 1,5 giây im lặng, app tự dừng. Đây là VAD theo mức âm thanh, chưa phải mô hình VAD thần kinh; môi trường ồn hoặc micro quá nhỏ cần kiểm tra thực tế.
 - Dừng (chạm nút "Dừng và gửi", khoảng lặng hoặc giới hạn 30 giây) sẽ gửi bản ghi tới `ai-api/transcribe` qua 9Router, hiển thị thanh tiến trình "Đang chuyển giọng nói thành văn bản…", rồi tự gửi văn bản cho trợ lý (bước trả lời dùng chỉ báo "Đang suy nghĩ"). Hủy/chuyển nền/đóng màn hình không gửi. Phiên âm lỗi thì giữ nguyên bản nháp đã gõ và hiện thông báo lỗi.
 - Đã bỏ Web Speech API; chưa có streaming transcription.
 - Không có đọc câu trả lời thành tiếng.
@@ -62,6 +62,6 @@ Chưa deploy function, chưa chạy migration lên database thật, chưa thay S
 2. Áp dụng migration đã duyệt, gồm `20261023140000_update_own_group_fund_entry.sql`.
 3. Deploy `ai-api` với thư mục `_shared` đi kèm, giữ cấu hình xác thực hiện có.
 4. Chạy `tool/eval_finmi_ai.mjs` bằng Deno với biến môi trường `FINMI_AI_URL`, `FINMI_AI_ACCESS_TOKEN`, `FINMI_AI_PUBLISHABLE_KEY` của tài khoản test. Script chỉ gọi parser, không thực thi ghi sổ. Có 29 ví dụ VI/EN, nợ hai chiều, làm rõ, sửa, câu giả định, từ chối, lịch và nhóm. Không lưu các giá trị xác thực vào Git.
-5. Kiểm tra mic thật trên Chrome/Edge localhost hoặc HTTPS và Android/iOS; thử nói nối câu, ngừng 2,5 giây, hủy, từ chối quyền, đổi ngôn ngữ, mạng chậm và môi trường ồn.
+5. Kiểm tra mic thật trên Chrome/Edge localhost hoặc HTTPS và Android/iOS; thử nói nối câu, ngừng 1,5 giây, hủy, từ chối quyền, đổi ngôn ngữ, mạng chậm và môi trường ồn.
 
 Kiểm thử local: toàn bộ 451 Flutter tests đã qua; 50 test tập trung chat/voice/nhóm chạy lại sau các sửa đổi cuối đều qua. `flutter analyze --no-pub` không có lỗi/cảnh báo. Build web với cấu hình dev hiện có thành công (exit 0). Deno type check/3 guard tests và test Web Speech bằng Node đã qua. Migration được chạy trên PostgreSQL PGlite cô lập, kiểm tra xác thực, quyền người tạo, xung đột và số dư; chưa thay thế kiểm thử tích hợp Supabase/RLS thực tế.
