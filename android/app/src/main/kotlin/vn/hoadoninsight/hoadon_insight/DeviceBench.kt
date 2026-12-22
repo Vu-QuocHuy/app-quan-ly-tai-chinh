@@ -180,7 +180,7 @@ class DeviceBench(private val context: Context) {
         sttKey = null
     }
 
-    private fun deviceInfo(): Map<String, Any?> {
+    internal fun deviceInfo(): Map<String, Any?> {
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -216,7 +216,7 @@ class DeviceBench(private val context: Context) {
     }
 
     /** Memory of this process and the device temperature right now. */
-    private fun sample(): Map<String, Any?> {
+    internal fun sample(): Map<String, Any?> {
         val status = readProcStatus()
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val tempTenths = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)

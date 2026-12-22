@@ -26,6 +26,11 @@ data class LocalSpeechResult(
     val decodeMs: Long,
     val totalMs: Long,
     val modelName: String,
+    val fbankMs: Double = 0.0,
+    val encoderMs: Double = 0.0,
+    val decoderMs: Double = 0.0,
+    val joinerMs: Double = 0.0,
+    val parseMs: Double = 0.0,
 )
 
 /**
@@ -43,6 +48,13 @@ class LocalSpeechToTextEngine(
     private val context: Context,
     private val encoderThreads: Int = 4,
     private val benchmarkFp32: Boolean = false,
+    private val reuseDecoderTensor: Boolean = false,
+    private val optimized: Boolean = false,
+    private val smallThreads: Int = 2,
+    private val decoderThreads: Int = smallThreads,
+    private val joinerThreads: Int = smallThreads,
+    private val disableArena: Boolean = false,
+    private val reuseBuffers: Boolean = false,
 ) {
 
     companion object {
@@ -124,7 +136,7 @@ class LocalSpeechToTextEngine(
 
     private fun hzToMel(f: Double): Double = 1127.0 * ln(1.0 + f / 700.0)
 
-    private fun ensureInitialized() {
+    internal fun ensureInitialized(onLoad: ((String) -> Unit)? = null) {
         if (vadSession != null && encSession != null && decSession != null && joiSession != null && idToToken != null) {
             return
         }
@@ -140,9 +152,11 @@ class LocalSpeechToTextEngine(
                 val f = copyAssetToCache(VAD_ASSET, "silero_vad.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(2)
+                    setIntraOpNumThreads(smallThreads)
                 }
-                vadSession = env.createSession(f.absolutePath, opts)
+                if (disableArena) opts.setCPUArenaAllocator(false)
+                vadSession = opts.use { env.createSession(f.absolutePath, it) }
+                onLoad?.invoke("vad")
             }
             if (encSession == null) {
                 val f = copyAssetToCache(encoderAsset, "zipformer_encoder_$precision.onnx")
@@ -150,23 +164,29 @@ class LocalSpeechToTextEngine(
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(encoderThreads)
                 }
-                encSession = env.createSession(f.absolutePath, opts)
+                if (disableArena) opts.setCPUArenaAllocator(false)
+                encSession = opts.use { env.createSession(f.absolutePath, it) }
+                onLoad?.invoke("enc")
             }
             if (decSession == null) {
                 val f = copyAssetToCache(decoderAsset, "zipformer_decoder_$precision.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(2)
+                    setIntraOpNumThreads(decoderThreads)
                 }
-                decSession = env.createSession(f.absolutePath, opts)
+                if (disableArena) opts.setCPUArenaAllocator(false)
+                decSession = opts.use { env.createSession(f.absolutePath, it) }
+                onLoad?.invoke("dec")
             }
             if (joiSession == null) {
                 val f = copyAssetToCache(joinerAsset, "zipformer_joiner_$precision.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    setIntraOpNumThreads(2)
+                    setIntraOpNumThreads(joinerThreads)
                 }
-                joiSession = env.createSession(f.absolutePath, opts)
+                if (disableArena) opts.setCPUArenaAllocator(false)
+                joiSession = opts.use { env.createSession(f.absolutePath, it) }
+                onLoad?.invoke("joi")
             }
         }
     }
@@ -213,7 +233,7 @@ class LocalSpeechToTextEngine(
     /**
      * Parses 16-bit PCM WAV bytes into mono 16 kHz float32 samples in [-1.0, 1.0].
      */
-    private fun parseWavTo16kMono(wavBytes: ByteArray): FloatArray {
+    internal fun parseWavTo16kMono(wavBytes: ByteArray): FloatArray {
         if (wavBytes.size < 44) return FloatArray(0)
         val bb = ByteBuffer.wrap(wavBytes).order(ByteOrder.LITTLE_ENDIAN)
         var pos = 12
@@ -350,17 +370,54 @@ class LocalSpeechToTextEngine(
         return pcm.copyOfRange(s0, s1)
     }
 
+    private val melRanges by lazy {
+        melBanks.map { weights ->
+            val start = weights.indexOfFirst { it != 0f }
+            if (start < 0) IntRange.EMPTY else start..weights.indexOfLast { it != 0f }
+        }
+    }
+
+    private val reversed by lazy {
+        IntArray(FFT_SIZE) { Integer.reverse(it) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE)) }
+    }
+
+    // Use the original float recurrence to keep rounding identical.
+    private val rotations by lazy {
+        FloatArray(2 * FFT_SIZE).also { table ->
+            var half = 1
+            while (half < FFT_SIZE) {
+                val a = -PI / half
+                val c = cos(a).toFloat()
+                val d = sin(a).toFloat()
+                var x = 1f
+                var y = 0f
+                for (k in half until 2 * half) {
+                    table[2*k] = x
+                    table[2*k+1] = y
+                    val next = x*c - y*d
+                    y = x*d + y*c
+                    x = next
+                }
+                half *= 2
+            }
+        }
+    }
+
     /** In-place iterative Radix-2 Cooley-Tukey FFT (N must be power of 2, here 512). */
     private fun fft512(re: FloatArray, im: FloatArray) {
         val n = FFT_SIZE
+        val rev = if (optimized) reversed else null
+        val table = if (optimized) rotations else null
         var j = 0
         for (i in 1 until n) {
+            if (rev != null) j = rev[i] else {
             var bit = n shr 1
             while (j and bit != 0) {
                 j = j xor bit
                 bit = bit shr 1
             }
             j = j xor bit
+            }
             if (i < j) {
                 val tr = re[i]; re[i] = re[j]; re[j] = tr
                 val ti = im[i]; im[i] = im[j]; im[j] = ti
@@ -370,13 +427,17 @@ class LocalSpeechToTextEngine(
         while (len <= n) {
             val half = len shr 1
             val ang = -2.0 * PI / len
-            val wLenRe = cos(ang).toFloat()
-            val wLenIm = sin(ang).toFloat()
+            val wLenRe = if (table == null) cos(ang).toFloat() else 0f
+            val wLenIm = if (table == null) sin(ang).toFloat() else 0f
             var i = 0
             while (i < n) {
                 var wRe = 1f
                 var wIm = 0f
                 for (k in 0 until half) {
+                    if (table != null) {
+                        wRe = table[2*(half+k)]
+                        wIm = table[2*(half+k)+1]
+                    }
                     val uRe = re[i + k]
                     val uIm = im[i + k]
                     val vRe = re[i + k + half] * wRe - im[i + k + half] * wIm
@@ -385,6 +446,7 @@ class LocalSpeechToTextEngine(
                     im[i + k] = uIm + vIm
                     re[i + k + half] = uRe - vRe
                     im[i + k + half] = uIm - vIm
+                    if (table != null) continue
                     val nextWRe = wRe * wLenRe - wIm * wLenIm
                     wIm = wRe * wLenIm + wIm * wLenRe
                     wRe = nextWRe
@@ -395,19 +457,44 @@ class LocalSpeechToTextEngine(
         }
     }
 
-    /** Extracts Kaldi-compatible 80-bin Log-Mel Fbank features [numFrames, 80] flattened. */
-    private fun extractKaldiFbank(pcm: FloatArray): Pair<FloatArray, Int> {
-        val nSamples = pcm.size
-        val numFrames = (nSamples + FRAME_SHIFT / 2) / FRAME_SHIFT
-        if (numFrames <= 0) return FloatArray(NUM_MEL_BINS) to 1
-
-        val win = poveyWindow
-        val banks = melBanks
-        val feats = FloatArray(numFrames * NUM_MEL_BINS)
+    // Owned by the serial benchmark executor. Never share between in-flight clips.
+    private class Workspace {
         val frame = FloatArray(FRAME_LEN)
         val re = FloatArray(FFT_SIZE)
         val im = FloatArray(FFT_SIZE)
         val power = FloatArray(FFT_SIZE / 2 + 1)
+        fun direct(n: Int) = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        private var features = direct(0)
+        fun features(size: Int): FloatBuffer {
+            if (features.capacity() < size) features = direct(Integer.highestOneBit(size - 1) * 2)
+            features.clear()
+            features.limit(size)
+            return features.slice()
+        }
+        val encoder = direct(512)
+        val decoder = direct(512)
+        val logits = direct(2000)
+    }
+
+    private var workspace: Workspace? = null
+
+    /** Extracts Kaldi-compatible 80-bin Log-Mel Fbank features [numFrames, 80] flattened. */
+    private fun extractKaldiFbank(pcm: FloatArray): Pair<FloatBuffer, Int> {
+        val nSamples = pcm.size
+        val numFrames = (nSamples + FRAME_SHIFT / 2) / FRAME_SHIFT
+        if (numFrames <= 0) return FloatBuffer.allocate(NUM_MEL_BINS) to 1
+
+        val win = poveyWindow
+        val banks = melBanks
+        val ranges = if (optimized) melRanges else null
+        val work = workspace
+        val size = numFrames * NUM_MEL_BINS
+        val direct = work?.features(size)
+        val feats = if (direct == null) FloatArray(size) else null
+        val frame = work?.frame ?: FloatArray(FRAME_LEN)
+        val re = work?.re ?: FloatArray(FFT_SIZE)
+        val im = work?.im ?: FloatArray(FFT_SIZE)
+        val power = work?.power ?: FloatArray(FFT_SIZE / 2 + 1)
 
         for (t in 0 until numFrames) {
             val start = t * FRAME_SHIFT + (FRAME_SHIFT / 2) - (FRAME_LEN / 2)
@@ -445,35 +532,115 @@ class LocalSpeechToTextEngine(
             for (b in 0 until NUM_MEL_BINS) {
                 val w = banks[b]
                 var energy = 0f
-                for (k in 0..halfBins) {
+                if (ranges != null) {
+                    val range = ranges[b]
+                    for (k in range.first..range.last) energy += w[k] * power[k]
+                } else for (k in 0..halfBins) {
                     val wk = w[k]
                     if (wk != 0f) energy += wk * power[k]
                 }
-                feats[rowOff + b] = ln(max(energy, 1.1920929e-7f))
+                val feature = ln(max(energy, 1.1920929e-7f))
+                if (direct != null) direct.put(rowOff + b, feature) else feats!![rowOff + b] = feature
             }
         }
-        return feats to numFrames
+        return (direct ?: FloatBuffer.wrap(feats!!)) to numFrames
     }
 
     fun transcribeWav(wavBytes: ByteArray, locale: String = "vi-VN"): LocalSpeechResult {
         ensureInitialized()
+        val start = System.nanoTime()
+        val pcm = parseWavTo16kMono(wavBytes)
+        val parsed = System.nanoTime()
+        if (optimized) {
+            return PcmStream(pcm).use {
+                it.advance(pcm.size)
+                it.finish().copy(parseMs = (parsed-start)/1e6)
+            }
+        }
+        val trimmed = runSileroVadTrim(pcm)
+        return recognize(trimmed, pcm.size, start, (System.nanoTime()-parsed)/1_000_000L)
+    }
+
+    internal inner class PcmStream(private val pcm: FloatArray) : java.io.Closeable {
+        private val startNs = System.nanoTime()
+        private fun buffer(n: Int) = ByteBuffer.allocateDirect(n*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        private val input = buffer(VAD_CONTEXT_SAMPLES + VAD_CHUNK_SAMPLES)
+        private val state = buffer(256)
+        private val feeds = mutableMapOf<String, OnnxTensor>()
+        private var first = -1
+        private var last = -1
+        private var maxProb = 0f
+        private var pos = 0
+        private var available = 0
+        private var vadNs = 0L
+
+        init {
+            try {
+                feeds["input"] = OnnxTensor.createTensor(env, input, longArrayOf(1,input.capacity().toLong()))
+                feeds["state"] = OnnxTensor.createTensor(env, state, longArrayOf(2,1,128))
+                feeds["sr"] = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(SAMPLE_RATE.toLong())), longArrayOf())
+            } catch (e: Throwable) {
+                close()
+                throw e
+            }
+        }
+
+        fun append(bytes: ByteArray) {
+            require(bytes.size % 2 == 0 && bytes.size/2 <= pcm.size - available)
+            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val end = available + bytes.size/2
+            for (i in available until end) pcm[i] = buf.short / 32768f
+            advance(end)
+        }
+
+        fun advance(end: Int, flush: Boolean = false) {
+            require(end in available..pcm.size)
+            available = end
+            val t = System.nanoTime()
+            while (pos + VAD_CHUNK_SAMPLES <= end || (flush && pos < end && end >= VAD_CHUNK_SAMPLES)) {
+                val stop = min(end, pos + VAD_CHUNK_SAMPLES)
+                input.clear()
+                if (pos == 0) input.position(VAD_CONTEXT_SAMPLES)
+                else input.put(pcm, pos - VAD_CONTEXT_SAMPLES, VAD_CONTEXT_SAMPLES)
+                input.put(pcm, pos, stop-pos)
+                while (input.hasRemaining()) input.put(0f)
+                input.rewind()
+                vadSession!!.run(feeds).use { result ->
+                    val prob = (result[0] as OnnxTensor).floatBuffer.get(0)
+                    maxProb = max(maxProb, prob)
+                    if (prob >= VAD_THRESH) {
+                        if (first < 0) first = pos
+                        last = stop
+                    }
+                    state.clear()
+                    state.put((result[1] as OnnxTensor).floatBuffer)
+                    state.rewind()
+                }
+                pos = stop
+            }
+            vadNs += System.nanoTime() - t
+        }
+
+        fun finish(): LocalSpeechResult {
+            advance(available, true)
+            val pad = VAD_PAD_MS * SAMPLE_RATE / 1000
+            val trimmed = when {
+                first >= 0 -> pcm.copyOfRange(max(0,first-pad), min(available,last+pad))
+                maxProb < 0.18f -> FloatArray(0)
+                else -> pcm.copyOf(available)
+            }
+            return recognize(trimmed, available, startNs, vadNs/1_000_000L)
+        }
+
+        override fun close() = feeds.values.forEach { it.close() }
+    }
+
+    private fun recognize(trimmedPcm: FloatArray, samples: Int, tStart: Long, vadMs: Long): LocalSpeechResult {
         val enc = encSession!!
         val dec = decSession!!
         val joi = joiSession!!
         val tokTable = idToToken!!
-
-        val tStart = System.nanoTime()
-        val rawPcm = parseWavTo16kMono(wavBytes)
-        val audioMs = (rawPcm.size * 1000L) / SAMPLE_RATE
-        if (rawPcm.isEmpty()) {
-            val totalMs = (System.nanoTime() - tStart) / 1_000_000L
-            return LocalSpeechResult("", audioMs, 0L, 0L, 0L, totalMs, modelName)
-        }
-
-        // 1. Silero Neural VAD silence trimming
-        val tVad0 = System.nanoTime()
-        val trimmedPcm = runSileroVadTrim(rawPcm)
-        val vadMs = (System.nanoTime() - tVad0) / 1_000_000L
+        val audioMs = samples * 1000L / SAMPLE_RATE
         if (trimmedPcm.size < 800) {
             val totalMs = (System.nanoTime() - tStart) / 1_000_000L
             return LocalSpeechResult("", audioMs, vadMs, 0L, 0L, totalMs, modelName)
@@ -481,13 +648,15 @@ class LocalSpeechToTextEngine(
 
         // 2. Kaldi 80-bin Fbank + Zipformer Encoder
         val tEnc0 = System.nanoTime()
+        if (reuseBuffers && workspace == null) workspace = Workspace()
         val paddedPcm = FloatArray(trimmedPcm.size + TAIL_PAD_SAMPLES)
         System.arraycopy(trimmedPcm, 0, paddedPcm, 0, trimmedPcm.size)
         val (fbankFlat, numFrames) = extractKaldiFbank(paddedPcm)
 
+        val fbankEnd = System.nanoTime()
         val xTensor = OnnxTensor.createTensor(
             env,
-            FloatBuffer.wrap(fbankFlat),
+            fbankFlat,
             longArrayOf(1, numFrames.toLong(), NUM_MEL_BINS.toLong()),
         )
         val xLensTensor = OnnxTensor.createTensor(
@@ -509,14 +678,17 @@ class LocalSpeechToTextEngine(
             repeat(CONTEXT_SIZE) { add(BLANK_ID) }
         }
 
+        var decoderNs = 0L
+        var joinerNs = 0L
         fun runDecoder(ctx0: Long, ctx1: Long): FloatArray {
+            val tick = System.nanoTime()
             val yT = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(ctx0, ctx1)), longArrayOf(1, 2))
             val res = try {
                 dec.run(mapOf("y" to yT))
             } finally {
                 yT.close()
             }
-            return res.use { r ->
+            val decoded = res.use { r ->
                 val v = r[0].value
                 when (v) {
                     is Array<*> -> {
@@ -531,6 +703,8 @@ class LocalSpeechToTextEngine(
                     else -> FloatArray(512)
                 }
             }
+            decoderNs += System.nanoTime() - tick
+            return decoded
         }
 
         encOutRes.use { res ->
@@ -539,40 +713,79 @@ class LocalSpeechToTextEngine(
             val encOutLens = (res[1].value as LongArray)[0].toInt().coerceAtMost(encFrames.size)
 
             var decOut = runDecoder(BLANK_ID, BLANK_ID)
-            for (t in 0 until encOutLens) {
-                val frameVec = encFrames[t]
-                val encFrameT = OnnxTensor.createTensor(
-                    env,
-                    FloatBuffer.wrap(frameVec),
-                    longArrayOf(1, frameVec.size.toLong()),
-                )
-                val decOutT = OnnxTensor.createTensor(
-                    env,
-                    FloatBuffer.wrap(decOut),
-                    longArrayOf(1, decOut.size.toLong()),
-                )
-                val bestId = try {
-                    joi.run(mapOf("encoder_out" to encFrameT, "decoder_out" to decOutT)).use { jr ->
-                        @Suppress("UNCHECKED_CAST")
-                        val logits = (jr[0].value as Array<FloatArray>)[0]
-                        var idx = 0
-                        var maxV = Float.NEGATIVE_INFINITY
-                        for (i in logits.indices) {
-                            if (logits[i] > maxV) {
-                                maxV = logits[i]
-                                idx = i
+            val work = workspace
+            if (work != null) {
+                val shape = longArrayOf(1, 512)
+                OnnxTensor.createTensor(env, work.encoder, shape).use { x ->
+                    OnnxTensor.createTensor(env, work.decoder, shape).use { y ->
+                        OnnxTensor.createTensor(env, work.logits, longArrayOf(1, 2000)).use { out ->
+                            val inputs = mapOf("encoder_out" to x, "decoder_out" to y)
+                            val outputs = mapOf("logit" to out)
+                            work.decoder.put(decOut).rewind()
+                            for (t in 0 until encOutLens) {
+                                val tick = System.nanoTime()
+                                work.encoder.put(encFrames[t]).rewind()
+                                joi.run(inputs, outputs).close()
+                                var best = 0
+                                for (i in 1 until 2000) {
+                                    if (work.logits[i] > work.logits[best]) best = i
+                                }
+                                joinerNs += System.nanoTime() - tick
+                                if (best.toLong() != BLANK_ID) {
+                                    hyps.add(best.toLong())
+                                    decOut = runDecoder(hyps[hyps.size - 2], hyps.last())
+                                    work.decoder.put(decOut).rewind()
+                                }
                             }
                         }
-                        idx.toLong()
                     }
-                } finally {
-                    encFrameT.close()
-                    decOutT.close()
                 }
-                if (bestId != BLANK_ID) {
-                    hyps.add(bestId)
-                    decOut = runDecoder(hyps[hyps.size - 2], hyps[hyps.size - 1])
+                return@use
+            }
+            // Blank frames leave the decoder context unchanged.
+            var cachedDecoder: OnnxTensor? = null
+            try {
+                for (t in 0 until encOutLens) {
+                    val tick = System.nanoTime()
+                    val frameVec = encFrames[t]
+                    val encFrameT = OnnxTensor.createTensor(
+                        env,
+                        FloatBuffer.wrap(frameVec),
+                        longArrayOf(1, frameVec.size.toLong()),
+                    )
+                    val decOutT = cachedDecoder ?: OnnxTensor.createTensor(
+                        env,
+                        FloatBuffer.wrap(decOut),
+                        longArrayOf(1, decOut.size.toLong()),
+                    )
+                    val bestId = try {
+                        joi.run(mapOf("encoder_out" to encFrameT, "decoder_out" to decOutT)).use { jr ->
+                            @Suppress("UNCHECKED_CAST")
+                            val logits = (jr[0].value as Array<FloatArray>)[0]
+                            var idx = 0
+                            var maxV = Float.NEGATIVE_INFINITY
+                            for (i in logits.indices) {
+                                if (logits[i] > maxV) {
+                                    maxV = logits[i]
+                                    idx = i
+                                }
+                            }
+                            idx.toLong()
+                        }
+                    } finally {
+                        encFrameT.close()
+                        if (reuseDecoderTensor) cachedDecoder = decOutT else decOutT.close()
+                    }
+                    joinerNs += System.nanoTime() - tick
+                    if (bestId != BLANK_ID) {
+                        cachedDecoder?.close()
+                        cachedDecoder = null
+                        hyps.add(bestId)
+                        decOut = runDecoder(hyps[hyps.size - 2], hyps[hyps.size - 1])
+                    }
                 }
+            } finally {
+                cachedDecoder?.close()
             }
         }
         val decodeMs = (System.nanoTime() - tDec0) / 1_000_000L
@@ -580,7 +793,9 @@ class LocalSpeechToTextEngine(
         val sb = StringBuilder()
         for (i in CONTEXT_SIZE until hyps.size) {
             val id = hyps[i].toInt()
-            if (id in tokTable.indices) sb.append(tokTable[id])
+            val piece = tokTable.getOrNull(id) ?: continue
+            if (piece == "<unk>" || piece == "<sos/eos>" || piece == "<blk>") continue
+            sb.append(piece)
         }
         val rawText = sb.toString().replace('\u2581', ' ').trim()
         val transcript = if (rawText.isEmpty()) {
@@ -598,11 +813,16 @@ class LocalSpeechToTextEngine(
             decodeMs = decodeMs,
             totalMs = totalMs,
             modelName = modelName,
+            fbankMs = (fbankEnd-tEnc0)/1e6,
+            encoderMs = (tDec0-fbankEnd)/1e6,
+            decoderMs = decoderNs/1e6,
+            joinerMs = joinerNs/1e6,
         )
     }
 
     fun close() {
         synchronized(initLock) {
+            workspace = null
             vadSession?.close()
             encSession?.close()
             decSession?.close()

@@ -123,6 +123,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final _scrollController = ScrollController();
   final _uuid = const Uuid();
   late final _chatSessionId = _uuid.v4();
+  static const _pcmMode = bool.fromEnvironment('VOICE_PCM_BENCH');
+  LocalOnnxSpeechService? _pcmService;
+  Future<void>? _pcmDrain;
+  Object? _pcmError;
+
+  void _discardPcm() {
+    final service = _pcmService;
+    _pcmService = null;
+    if (service != null) unawaited(service.cancelPcm().catchError((Object _) {}));
+  }
+
   final _audioRecorder = AudioRecorder();
   late List<ChatMessage> _messages;
   bool _sending = false;
@@ -173,6 +184,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _voiceSession++;
+    _discardPcm();
     _recordingTimer?.cancel();
     unawaited(_amplitudeSubscription?.cancel());
     _inputController.dispose();
@@ -197,6 +209,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Future<void> _cancelVoiceInput() async {
     _voiceSession++;
+    _discardPcm();
     _recordingTimer?.cancel();
     _recordingTimer = null;
     final stoppingAmplitude = _amplitudeSubscription?.cancel();
@@ -638,6 +651,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         );
       }
       if (!mounted || session != _voiceSession) return;
+      final service = ref.read(localOnnxSpeechServiceProvider);
+      if (_pcmMode && service.isSupported) {
+        _pcmService = service;
+        _pcmError = null;
+        final ready = service.beginPcm().catchError((Object error) {
+          if (session == _voiceSession) _pcmError = error;
+        });
+        final chunks = await _audioRecorder.startStream(const RecordConfig(
+          encoder: AudioEncoder.pcm16bits, sampleRate: 16000, numChannels: 1,
+        ));
+        _pcmDrain = chunks.asyncMap((bytes) async {
+          await ready;
+          if (session == _voiceSession && _pcmError == null && bytes.isNotEmpty) {
+            await service.appendPcm(bytes);
+          }
+        }).drain<void>().catchError((Object error) {
+          if (session == _voiceSession) _pcmError = error;
+        });
+      } else {
       final path = kIsWeb
           ? 'voice-${_uuid.v4()}.wav'
           : '${(await getTemporaryDirectory()).path}/voice-${_uuid.v4()}.wav';
@@ -650,6 +682,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
         path: path,
       );
+      }
       if (!mounted || session != _voiceSession) {
         await _audioRecorder.cancel();
         return;
@@ -681,6 +714,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         () => unawaited(_finishVoiceInput()),
       );
     } on Object catch (error) {
+      if (session == _voiceSession) _discardPcm();
       if (mounted) setState(() => _connectionNote = friendlyMessage(error));
     } finally {
       if (mounted) setState(() => _startingRecording = false);
@@ -712,6 +746,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _transcribing = true;
     });
     try {
+      final pcm = _pcmService;
+      final LocalSpeechResponse? localStt;
+      if (pcm != null) {
+        await _audioRecorder.stop();
+        await _pcmDrain;
+        if (!mounted || session != _voiceSession) return;
+        if (_pcmError != null) throw _pcmError!;
+        localStt = await pcm.endPcm();
+        _pcmService = null;
+      } else {
       recordingPath = await _audioRecorder.stop();
       if (recordingPath == null) {
         throw StateError('Không có bản ghi âm để gửi.');
@@ -725,9 +769,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await deleteVoiceFile(recordingPath);
       recordingPath = null;
       if (!mounted || session != _voiceSession) return;
-      final localStt = await ref
+      localStt = await ref
           .read(localOnnxSpeechServiceProvider)
           .transcribeWav(bytes, locale: requestLocale);
+      }
       if (!mounted || session != _voiceSession) return;
       if (localStt == null) {
         final service = ref.read(localOnnxSpeechServiceProvider);
@@ -756,6 +801,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       setState(() => _connectionNote = null);
       transcribed = true;
     } on Object catch (error) {
+      if (session == _voiceSession) _discardPcm();
       if (mounted) setState(() => _connectionNote = friendlyMessage(error));
     } finally {
       if (recordingPath != null) {

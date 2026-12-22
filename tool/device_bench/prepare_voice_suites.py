@@ -46,8 +46,8 @@ def finvoice_test():
     rng = random.Random(42 + 999)
     names = ["Khang", "Thảo", "Phúc", "Vy", "Dũng", "Ngọc"]
     groups = ["Chuyến đi Phú Quốc", "Team building", "Cà phê cuối tuần"]
-    amounts = ["28 nghìn", "40 nghìn", "75 nghìn", "180 nghìn", "320 nghìn",
-               "600 nghìn", "1 triệu rưỡi", "4 triệu", "5 triệu 5", "12 triệu"]
+    amounts = ["hai mươi tám nghìn", "bốn mươi nghìn", "bảy mươi lăm nghìn", "một trăm tám mươi nghìn", "ba trăm hai mươi nghìn",
+               "sáu trăm nghìn", "một triệu rưỡi", "bốn triệu", "năm triệu năm", "mười hai triệu"]
     foods = ["trà sữa", "phở bò", "bánh mì", "grab về nhà", "tiền điện",
              "tiền nước", "mua sách"]
     clips = []
