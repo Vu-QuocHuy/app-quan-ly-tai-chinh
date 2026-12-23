@@ -120,7 +120,11 @@ abstract final class LocalWriteParser {
 
   static AssistantCommand? parse(String text, {DateTime? now}) {
     final padded = ' ${ChatRoutingRules.normalize(text)} ';
-    if (padded.trim().isEmpty || text.trim().endsWith('?')) return null;
+    if (padded.trim().isEmpty ||
+        text.trim().endsWith('?') ||
+        ChatRoutingRules.questionEnding.hasMatch(padded)) {
+      return null;
+    }
     if (ChatRoutingRules.isReadOnlyQuestion(text)) return null;
     if (_notSimple.any(padded.contains)) return null;
     // "thu nhập" folds to "thu nhap"; it is income, not "nhập" (enter).

@@ -1,3 +1,5 @@
+import '../../ingestion/domain/quick_transaction_parser.dart';
+
 abstract final class ChatPrivacyPolicy {
   static String refusal(bool english) => english
       ? 'I can help with your finances and app features: income, expenses, debts, budgets and groups.'
@@ -19,10 +21,12 @@ abstract final class ChatPrivacyPolicy {
     }
     // Off-topic creative / entertainment requests and asking for someone's
     // phone number: refuse on device instead of spending an LLM call. Not
-    // when the sentence also asks about the user's money.
+    // when the sentence also asks about the user's money, and never for an
+    // entry with an amount ("Chi 50k mua bài hát").
     final padded = ' $value ';
     if (_offTopic.any(padded.contains) &&
-        !_financeTopics.any((topic) => padded.contains(' $topic '))) {
+        !_financeTopics.any((topic) => padded.contains(' $topic ')) &&
+        QuickTransactionParser.amountCount(text) == 0) {
       return refusal(english);
     }
     return null;

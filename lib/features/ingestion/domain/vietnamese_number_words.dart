@@ -49,12 +49,14 @@ abstract final class VietnameseNumberWords {
     var lastScale = 0;
     var sawScale = false;
     var sawNumber = false;
+    var linh = false;
     var i = start;
     int group() => hundreds * 100 + tens * 10 + (pending < 0 ? 0 : pending);
     void resetGroup() {
       hundreds = 0;
       tens = 0;
       pending = -1;
+      linh = false;
     }
 
     while (i < words.length) {
@@ -76,6 +78,7 @@ abstract final class VietnameseNumberWords {
         pending = -1;
       } else if ((word == 'linh' || word == 'le') && sawNumber) {
         // "một trăm linh năm" = 105
+        linh = true;
       } else if (_scales.containsKey(word) && sawNumber) {
         final scale = _scales[word]!;
         total += group() * scale;
@@ -98,7 +101,18 @@ abstract final class VietnameseNumberWords {
       i++;
     }
     if (!sawScale) return null;
-    total += group();
+    if (group() > 0) {
+      // A bare tail after a scale is a fraction of it, like "rưỡi":
+      // "năm triệu hai" = 5 200 000, "hai triệu ba trăm" = 2 300 000.
+      final digit = linh || tens > 0
+          ? -1
+          : hundreds == 0
+          ? pending
+          : (pending < 0 ? hundreds : -1);
+      // "hai triệu hai mươi" has no single reading: leave it to the LLM.
+      if (digit <= 0) return null;
+      total += digit * lastScale ~/ 10;
+    }
     return total > 0 ? (total, i) : null;
   }
 

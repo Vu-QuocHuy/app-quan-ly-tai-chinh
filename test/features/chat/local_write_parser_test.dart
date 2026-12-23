@@ -111,4 +111,13 @@ void main() {
       expect(VietnameseNumberWords.replaceWithDigits(text), text);
     }
   });
+
+  test('a question that quotes an amount is not saved (PR #16 review)', () {
+    for (final text in [
+      'Ăn sáng 45k hôm qua có đắt không',
+      'Chi 200k ăn tối vậy là nhiều à',
+    ]) {
+      expect(LocalWriteParser.parse(text), isNull, reason: text);
+    }
+  });
 }
