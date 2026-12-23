@@ -85,6 +85,7 @@ const List<_Kw> _keywords = [
   _Kw('change', _Kind.change),
   // --- discount / tax / fee
   _Kw('giamgia', _Kind.discount),
+  _Kw('giangia', _Kind.discount),
   _Kw('chietkhau', _Kind.discount),
   _Kw('khuyenmai', _Kind.discount),
   _Kw('dagiam', _Kind.discount),
@@ -109,6 +110,7 @@ const List<_Kw> _keywords = [
   _Kw('tongthanhtoan', _Kind.totalStrong),
   _Kw('tongcongthanhtoan', _Kind.totalStrong),
   _Kw('tongsotienphaitra', _Kind.totalStrong),
+  _Kw('tienphaitra', _Kind.totalStrong),
   _Kw('sotienphaitra', _Kind.totalStrong),
   _Kw('tongtienphaitra', _Kind.totalStrong),
   _Kw('phaithanhtoan', _Kind.totalStrong),
@@ -178,6 +180,7 @@ class _Scored {
   final List<String> reason;
   final String rawText;
   final _Kind? label;
+  bool overridesKie = false;
 }
 
 /// Extracts seller, address, date and total from OCR box lines using layout
@@ -252,10 +255,15 @@ class ReceiptFieldExtractor {
     'cash',
     'chiet khau',
     'giam gia',
+    'gian gia',
+    'da giam',
+    'da gian',
     'khuyen mai',
     'discount',
     'diem tich',
     'tich luy',
+    'so luong',
+    'don gia',
     'vat',
     'thue gtgt',
   ];
@@ -351,9 +359,35 @@ class ReceiptFieldExtractor {
     String sellerRaw;
     double sellerConfidence;
     LocalOcrBoxLine? sellerAnchor;
-    if (sellerBoxes.isNotEmpty) {
+    final merchant = _merchantValue(lines);
+    if (sellerBoxes.any((b) => _nonMerchant.hasMatch(VietnameseText.fold(b.text)))) {
+      sellerBoxes.clear();
+    }
+    final joinedSeller = sellerBoxes.map((l) => l.text.trim()).join(' ');
+    if (sellerBoxes.isNotEmpty &&
+        (sellerBoxes.every((b) => b.confidence < 0.75 || VietnameseText.fold(b.text).startsWith('www.')) ||
+            (sellerBoxes.any((b) => b.confidence < 0.70) && joinedSeller.length <= 12))) {
+      final alternative = _extractSeller(lines, ocr.imageHeight);
+      if (alternative != null && alternative.line.confidence >= 0.90 &&
+          !alternative.text.contains('@') &&
+          _chainHit(VietnameseText.compact(alternative.text)) &&
+          (sellerBoxes.every((b) => b.confidence < 0.75 || VietnameseText.fold(b.text).startsWith('www.')) ||
+              alternative.text.length > joinedSeller.length)) {
+        sellerBoxes.clear();
+      }
+    }
+    if (merchant != null) {
+      sellerName = _cardMerchantName(merchant.text);
+      sellerRaw = merchant.text;
+      sellerConfidence = merchant.confidence;
+      sellerAnchor = merchant;
+    } else if (sellerBoxes.isNotEmpty) {
+      // Logos often produce short, unreliable fragments before a clearly read name.
+      if (sellerBoxes.any((l) => l.confidence >= 0.90 && l.text.trim().length >= 6)) {
+        sellerBoxes.removeWhere((l) => l.confidence < 0.60 && l.text.trim().length <= 5);
+      }
       final rawJoined = sellerBoxes.map((l) => l.text.trim()).join(' ');
-      final cleaned = _cleanSeller(rawJoined);
+      final cleaned = _sellerTitle(sellerBoxes, rawJoined);
       if (cleaned.isNotEmpty) {
         sellerName = cleaned;
         sellerRaw = rawJoined;
@@ -405,7 +439,10 @@ class ReceiptFieldExtractor {
                 .trim(),
           )
           .where((t) => t.isNotEmpty)
-          .join(', ');
+          .join(', ')
+          .replaceAll(_contactNumber, '')
+          .replaceAll(RegExp(r',\s*,'), ',')
+          .replaceAll(RegExp(r'^[,\s-]+|[,\s-]+$'), '');
       if (cleanedAddr.isNotEmpty) {
         sellerAddress = cleanedAddr;
       }
@@ -449,10 +486,26 @@ class ReceiptFieldExtractor {
     double bestTotalKeyBonus = 0.0;
     String bestTotalRaw = '';
 
+    final repeats = <int, int>{};
+    final payableLabels = <LocalOcrBoxLine>[];
+    final amountsByLine = {for (final line in ordered) line: _amountsOf(line)};
+    for (final line in ordered) {
+      final key = VietnameseText.compact(line.text);
+      final kind = _kindOf(key);
+      if ((key.contains('tong') && kind == _Kind.totalStrong) || key == 'tongcong' ||
+          key == 'thanhtoan' || kind == _Kind.totalStrong) {
+        payableLabels.add(line);
+      }
+      for (final amount in amountsByLine[line]!) {
+        if (!amount.negative && !amount.tiny) {
+          repeats.update(amount.value, (n) => n + 1, ifAbsent: () => 1);
+        }
+      }
+    }
     for (final l in ordered) {
       final p = l.kieProbs;
       if (p == null || p.length != 6) continue;
-      final validAmounts = _amountsOf(l).where((a) => !a.tiny && !a.negative).toList();
+      final validAmounts = amountsByLine[l]!.where((a) => !a.tiny && !a.negative).toList();
       if (validAmounts.isEmpty) continue;
 
       final pVal = p[_clsTotalVal];
@@ -480,8 +533,20 @@ class ReceiptFieldExtractor {
       final hasNeg = _kieNegTotalKw.any(rowFolded.contains);
       final kwAdj = hasPos ? 0.15 : (hasNeg ? -0.35 : 0.0);
 
-      final score = pVal + keyBonus + kwAdj;
       final pickedAmt = validAmounts.last.value;
+      // A nearby payment label is stronger when the amount is printed again.
+      final repeated = (repeats[pickedAmt] ?? 0) >= 2;
+      final supported = payableLabels.any((key) =>
+          key.x1 < l.x1 && (key.yc - l.yc).abs() <= math.max(key.height, l.height) * 1.35);
+      final explicitDue = pVal >= 0.5 && payableLabels.any((key) {
+        final text = VietnameseText.compact(key.text);
+        return (text == 'thanhtoan' || text == 'tienphaitra' || text == 'tongphaitra' ||
+                _kindOf(text) == _Kind.totalStrong && !text.contains('dathanhtoan') ||
+                (repeated && text == 'tongsotienthanhtoan')) &&
+            key.x2 <= l.x1 && (key.yc - l.yc).abs() <= math.max(key.height, l.height) * 0.6;
+      });
+      final score = pVal + keyBonus + kwAdj +
+          (explicitDue ? 1.6 : supported && repeated && pVal >= 0.10 ? 0.75 : 0.0);
       if (score > bestTotalScore ||
           (score == bestTotalScore && bestTotalVal != null && pickedAmt > bestTotalVal)) {
         bestTotalScore = score;
@@ -492,13 +557,92 @@ class ReceiptFieldExtractor {
       }
     }
 
+    // On receipts printing a cash-rounding note "(Đã làm tròn)" under "Thanh toán:",
+    // always prefer that rounded payable total (the amount actually paid).
+    final hasRoundedNote = ordered.any((l) => VietnameseText.compact(l.text).contains('lamtron'));
+    var pickedRoundedPayable = false;
+    if (hasRoundedNote) {
+      LocalOcrBoxLine? roundedLine;
+      int? roundedVal;
+      for (final key in ordered) {
+        if (VietnameseText.compact(key.text) != 'thanhtoan') continue;
+        final hasNoteBelow = ordered.any((other) =>
+            VietnameseText.compact(other.text).contains('lamtron') &&
+            other.yc > key.yc &&
+            other.yc - key.yc <= key.height * 2.5 &&
+            (other.xc - key.xc).abs() < math.max(key.width, other.width));
+        if (!hasNoteBelow) continue;
+        LocalOcrBoxLine? bestAmtLine;
+        int? bestAmtVal;
+        var bestDy = double.infinity;
+        for (final l in ordered) {
+          if (l.x1 < key.x2 - 20) continue;
+          final dy = (l.yc - key.yc).abs();
+          if (dy > math.max(key.height, l.height) * 0.75) continue;
+          final validAmounts = amountsByLine[l]!.where((a) => !a.tiny && !a.negative).toList();
+          if (validAmounts.isEmpty) continue;
+          final v = validAmounts.last.value;
+          if (v % 500 == 0 && dy < bestDy) {
+            bestDy = dy;
+            bestAmtLine = l;
+            bestAmtVal = v;
+          }
+        }
+        if (bestAmtVal != null && bestAmtLine != null) {
+          roundedVal = bestAmtVal;
+          roundedLine = bestAmtLine;
+          break;
+        }
+      }
+      if (roundedVal == null && bestTotalVal != null && bestTotalVal % 500 != 0) {
+        final targetRounded = (bestTotalVal ~/ 500) * 500;
+        for (final note in ordered) {
+          if (!VietnameseText.compact(note.text).contains('lamtron')) continue;
+          for (final l in ordered) {
+            if (l.x1 <= note.x1 || note.yc <= l.yc) continue;
+            if (note.yc - l.yc > math.max(note.height, l.height) * 3.2) continue;
+            final validAmounts = amountsByLine[l]!.where((a) => !a.tiny && !a.negative).toList();
+            if (validAmounts.any((a) => a.value == targetRounded)) {
+              roundedVal = targetRounded;
+              roundedLine = l;
+              break;
+            }
+          }
+          if (roundedVal != null) break;
+        }
+      }
+      if (roundedVal != null && roundedLine != null) {
+        pickedRoundedPayable = true;
+        bestTotalVal = roundedVal;
+        bestTotalRaw = roundedLine.text;
+        bestTotalPVal = math.max(
+          bestTotalPVal,
+          roundedLine.kieProbs != null && roundedLine.kieProbs!.length == 6
+              ? roundedLine.kieProbs![_clsTotalVal]
+              : 0.0,
+        );
+        bestTotalScore = math.max(bestTotalScore, 0.90);
+      }
+    }
+
     int totalMinor;
     TotalConfidence totalConf;
     String totalEvidence;
     String totalRaw;
 
     final hasKieTotalSignal = bestTotalPVal >= 0.10 || bestTotalKeyBonus > 0.0;
-    if (bestTotalVal != null && hasKieTotalSignal && bestTotalScore >= 0.15) {
+    final useKie = bestTotalVal != null && hasKieTotalSignal && bestTotalScore >= 0.15;
+    // Skew can put the tendered cash or a discount next to the total label.
+    final checkPayment = lines.any((l) {
+      final text = VietnameseText.compact(l.text);
+      return _keywords.any((k) =>
+          (k.kind == _Kind.change || k.kind == _Kind.discount || k.kind == _Kind.tax) &&
+          text.contains(k.compact));
+    });
+    final fb = !useKie || checkPayment
+        ? _extractTotal(lines, ocr.imageHeight, lineItemsSum, kieTotal: bestTotalVal)
+        : null;
+    if (useKie && (pickedRoundedPayable || fb?.overridesKie != true)) {
       totalMinor = bestTotalVal;
       totalConf = bestTotalScore >= 0.75
           ? TotalConfidence.high
@@ -507,7 +651,6 @@ class ReceiptFieldExtractor {
           'Layout-mMiniLM KIE INT8 (p_val=${bestTotalPVal.toStringAsFixed(2)}, score=${bestTotalScore.toStringAsFixed(2)})';
       totalRaw = bestTotalRaw;
     } else {
-      final fb = _extractTotal(lines, ocr.imageHeight, lineItemsSum);
       totalMinor = fb?.value ?? 0;
       totalConf = fb == null ? TotalConfidence.none : _confidence(fb);
       totalEvidence = fb?.reason.join('; ') ?? '';
@@ -532,12 +675,13 @@ class ReceiptFieldExtractor {
   // ---------------------------------------------------------------- amounts
 
   static final RegExp _amountRe = RegExp(
-    r'(?<![0-9])(-\s*)?(\d{1,3}(?:[., ]\d{3})+(?:[.,]00)?|\d{4,9}(?:[.,]00)?)(?![0-9])',
+    r'(?<![0-9.,])(-\s*)?(\d{1,3}(?:[., ]\d{3})+(?:[.,]00)?|\d{4,9}(?:[.,]00)?)(?![0-9])',
   );
 
   static List<_Amount> _amountsOf(LocalOcrBoxLine line) {
     var cleaned = line.text.replaceAll(RegExp(r'\b\d{1,2}\s*[/:.-]\s*\d{1,2}\s*[/:.-]\s*\d{2,4}\b'), ' ');
     cleaned = cleaned.replaceAll(RegExp(r'\b\d{1,2}\s*:\s*\d{2}(?:\s*:\s*\d{2})?\b'), ' ');
+    cleaned = cleaned.replaceAll(RegExp(r'(?<=\d[.,])\s+(?=\d{3}\b)'), '');
     final folded = VietnameseText.fold(cleaned);
     // Loyalty / unit lines such as "1.000VND=1 diem" never hold a payable amount.
     if (folded.contains('diem') || RegExp(r'vnd\s*=').hasMatch(folded) || folded.contains('/kg')) {
@@ -594,8 +738,9 @@ class ReceiptFieldExtractor {
   _Scored? _extractTotal(
     List<LocalOcrBoxLine> lines,
     int imageHeight,
-    int Function(int)? lineItemsSum,
-  ) {
+    int Function(int)? lineItemsSum, {
+    int? kieTotal,
+  }) {
     if (lines.isEmpty) return null;
     final amounts = <_Amount>[];
     for (final l in lines) {
@@ -639,17 +784,28 @@ class ReceiptFieldExtractor {
     }
 
     List<int> vals(_Kind k) => links
-        .where((l) => l.kind == k && (!l.amount.negative || k == _Kind.discount) && (!l.amount.tiny || k == _Kind.change))
+        .where((l) =>
+            l.kind == k &&
+            (!l.amount.negative || k == _Kind.discount || k == _Kind.change) &&
+            (!l.amount.tiny || k == _Kind.change))
         .map((l) => l.amount.value)
         .toList();
     final cashes = vals(_Kind.cash);
     final changes = vals(_Kind.change);
     final subtotals = vals(_Kind.subtotal);
+    final labelledDiscounts = vals(_Kind.discount);
     final discounts = <int>{
-      ...vals(_Kind.discount),
+      ...labelledDiscounts,
       ...amounts.where((a) => a.negative && !a.tiny).map((a) => a.value),
     }.toList();
-    final taxes = vals(_Kind.tax);
+    final taxes = links
+        .where((l) =>
+            l.kind == _Kind.tax &&
+            !l.amount.negative &&
+            !l.amount.tiny &&
+            !VietnameseText.compact(l.label.text).contains('baogom'))
+        .map((l) => l.amount.value)
+        .toList();
 
     // 2) candidates from total-labelled links
     final cands = <int, _Scored>{};
@@ -703,6 +859,17 @@ class ReceiptFieldExtractor {
         }
       }
     }
+    final kieTaxTargets = <int>{};
+    if (kieTotal != null && taxes.isNotEmpty) {
+      for (final t in taxes) {
+        if (t <= 0) continue;
+        final withTax = kieTotal + t;
+        if (printed.containsKey(withTax) && !cashes.contains(withTax) && cands.containsKey(withTax)) {
+          kieTaxTargets.add(withTax);
+          addCand(withTax, 6.5, 'tổng trước thuế $kieTotal + thuế $t', _Kind.totalMid, 'kie+tax');
+        }
+      }
+    }
 
     // 3b) card / exact-cash receipts: the total equals the tendered amount when no change was given
     final changeLabels = kinds.values.where((k) => k == _Kind.change).length;
@@ -719,9 +886,12 @@ class ReceiptFieldExtractor {
     // 3c) label-free arithmetic in the value column: total, tendered, change with tendered - change == total.
     // Needed when the label column and the value column are offset by a row (Co.opmart style).
     final triples = <int>{};
+    final tenderCorrections = <int>{};
     bool nearLabel(LocalOcrBoxLine v, _Kind kind) => kinds.entries
         .any((e) => e.value == kind && (e.key.yc - v.yc).abs() <= math.max(e.key.height, 16.0) * 2.5);
-    if (links.any((l) => l.kind == _Kind.cash) && kinds.values.any((k) => k == _Kind.change)) {
+    final hasCash = links.any((l) => l.kind == _Kind.cash);
+    final cashLabels = kinds.keys.where((l) => VietnameseText.compact(l.text) == 'tienmat').toList();
+    if ((hasCash || cashLabels.isNotEmpty) && kinds.containsValue(_Kind.change)) {
       final col = amounts.where((a) => !a.negative && !a.tiny && a.line.yc >= lowerY).toList()
         ..sort((a, b) => a.line.yc.compareTo(b.line.yc));
       for (var i = 0; i < col.length; i++) {
@@ -732,8 +902,18 @@ class ReceiptFieldExtractor {
             if ((col[i].line.x1 - col[j].line.x1).abs() > 90 || (col[j].line.x1 - col[k].line.x1).abs() > 90) continue;
             // the tendered and change amounts must sit on (or next to) the rows of their labels,
             // otherwise three line-item amounts that happen to add up pass as a "triple"
-            if (!nearLabel(col[j].line, _Kind.cash) || !nearLabel(col[k].line, _Kind.change)) continue;
+            if (!nearLabel(col[k].line, _Kind.change)) continue;
+            final cashRow = hasCash && nearLabel(col[j].line, _Kind.cash);
+            if (!cashRow) {
+              // A payment method alone is ambiguous. Require consecutive printed
+              // amounts and evidence that KIE actually selected tendered cash.
+              if (c != kieTotal || j != i + 1 || k != j + 1 ||
+                  !nearLabel(col[i].line, _Kind.totalStrong) ||
+                  !cashLabels.any((label) =>
+                      (label.yc - col[j].line.yc).abs() <= math.max(label.height, 16.0) * 1.5)) continue;
+            }
             triples.add(x);
+            if (c == kieTotal) tenderCorrections.add(x);
             addCand(x, 5.0, 'bộ ba cột số: $c - $g = $x', null, 'triple');
           }
         }
@@ -742,6 +922,8 @@ class ReceiptFieldExtractor {
 
     // 4) evidence scoring
     final maxCash = cashes.isEmpty ? 0 : cashes.reduce(math.max);
+    final kieIsCashMinusChange = kieTotal != null &&
+        cashes.any((cash) => changes.any((ch) => ch > 0 && cash - ch == kieTotal));
     for (final c in cands.values) {
       final x = c.value;
       var strong = false; // cash - change or subtotal - discount + tax
@@ -750,16 +932,34 @@ class ReceiptFieldExtractor {
       if (triples.contains(x)) {
         c.score += 5;
         tripleHit = true;
+        c.overridesKie = tenderCorrections.contains(x) ||
+            (!kieIsCashMinusChange &&
+                kieTotal != null &&
+                kieTotal != x &&
+                (printed[x] ?? 0) >= 2);
         c.reason.add('khớp bộ ba tổng - khách đưa - tiền thừa');
       }
       for (final cash in cashes) {
         for (final ch in changes) {
           if (ch > 0 && cash - ch == x) {
             c.score += 8;
+            if (cash == kieTotal ||
+                (!kieIsCashMinusChange &&
+                    kieTotal != null &&
+                    kieTotal != x &&
+                    (c.label == _Kind.totalStrong ||
+                        c.label == _Kind.totalMid ||
+                        (printed[x] ?? 0) >= 2))) {
+              c.overridesKie = true;
+            }
             strong = true;
             c.reason.add('khớp khách đưa - tiền thừa');
           }
         }
+      }
+      if (!kieIsCashMinusChange && kieTaxTargets.contains(x)) {
+        c.overridesKie = true;
+        strong = true;
       }
       if ((changes.isEmpty || changes.every((c) => c == 0)) && cashes.contains(x)) {
         c.score += 2.5;
@@ -772,7 +972,7 @@ class ReceiptFieldExtractor {
               c.score += 7;
               strong = true;
               c.reason.add('khớp tạm tính - giảm + thuế');
-            } else if (s == x && d == 0 && t == 0) {
+            } else if (s == x && d == 0 && t == 0 && c.label != _Kind.subtotal) {
               c.score += 2.5;
               c.reason.add('bằng tạm tính');
             }
@@ -810,6 +1010,13 @@ class ReceiptFieldExtractor {
       if (lineSumOk && rep >= 2 && (c.label == _Kind.totalStrong || c.label == _Kind.totalMid)) strong = true;
       // A triple only counts as proof when the value is also labelled as a total or printed twice.
       if (tripleHit && (rep >= 2 || c.label == _Kind.totalStrong || c.label == _Kind.totalMid)) strong = true;
+      if (kieTotal != null &&
+          labelledDiscounts.contains(kieTotal) &&
+          !discounts.contains(x) &&
+          (c.label == _Kind.totalStrong || c.label == _Kind.totalMid) &&
+          x > kieTotal) {
+        c.overridesKie = true;
+      }
       if (strong) c.reason.insert(0, '[kiểm số học]');
     }
 
@@ -983,7 +1190,10 @@ class ReceiptFieldExtractor {
   static final RegExp _slashAsOneRe = RegExp(r'(?<!\d)(\d{2})[1|l]\s*(0[1-9]|1[0-2])\s*/\s*(20[12]\d)(?!\d)');
   static final RegExp _looseDmyRe = RegExp(r'(?<!\d)(\d{2})\D{0,2}(\d{2})\D{0,2}(20[12]\d)');
   static final RegExp _isoRe = RegExp(r'(?<!\d)(20\d{2})\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})(?!\d)');
+  static const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  static final _englishDate = RegExp(r'\b(\d{1,2})\s+([a-z]{3})\s+(\d{4}|\d{2})\b');
   static final RegExp _viRe = RegExp(r'ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*nam\s*(\d{4})');
+  static final RegExp _viShortMonthRe = RegExp(r'(?<!\d)(\d{1,2})\s*th(?:ang|\.?)\s*(\d{1,2})\s*,?\s*(20[12]\d)(?!\d)');
 
   _DateHit? _extractDate(List<LocalOcrBoxLine> lines, int imageHeight, DateTime now) {
     _DateHit? best;
@@ -992,11 +1202,48 @@ class ReceiptFieldExtractor {
       final folded = VietnameseText.fold(line.text);
       final candidates = <(int, int, int)>[];
       var loose = false;
-      // 1) a full dd/mm/yyyy straight from the text (times are not removed first: OCR often
-      //    garbles the separators, e.g. "01.10:202008.35")
-      for (final m in _dmyStrictRe.allMatches(line.text)) {
-        candidates.add((int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!)));
+      void addDateMatch(RegExpMatch m) {
+        final first = int.parse(m.group(1)!);
+        final second = int.parse(m.group(2)!);
+        final year = int.parse(m.group(3)!);
+        final y = year < 100 ? year + 2000 : year;
+        if (second > 12 && first <= 12 &&
+            (RegExp(r'\bdate\b').hasMatch(folded) || (year >= 2000 && m[0]!.contains('/') && _timeRe.hasMatch(folded)))) {
+          candidates.add((y, first, second));
+        } else {
+          candidates.add((y, second, first));
+        }
       }
+
+      // A missing left stroke can turn the zero in a four-digit year into ')'.
+      // Some thermal prints leave a speck between the two digits of the day.
+      final joinedDay = line.text.replaceFirstMapped(
+        RegExp(r'^\s*([0-3])\.(\d)(?=\.\d{2}\.2[0)oO][12]\d\b)'),
+        (m) => m[1]! + m[2]!,
+      );
+      var dateText = joinedDay.replaceFirstMapped(
+        RegExp(r'(\d{1,2}[./-]\d{1,2}[./-])2\s*[0)oO6]\s*([12]\d)(?!\d)'),
+        (m) => '${m[1]}20${m[2]}',
+      );
+      // Restore a missing "/2" only on an explicit date line followed by a clock.
+      if (folded.contains('ngay') && _timeRe.hasMatch(dateText)) {
+        dateText = dateText.replaceFirstMapped(
+          RegExp(r'(?<!\d)(\d{2}/\d{2})(0[12]\d)(?!\d)'),
+          (m) => m[1]! + '/2' + m[2]!,
+        );
+      }
+      // OCR can read the slash before a four-digit year as 7.
+      dateText = dateText.replaceFirstMapped(
+        RegExp(r'(?<!\d)(\d{2}/(?:0[1-9]|1[0-2]))7(20[12]\d)(?!\d)'),
+        (m) => m[1]! + '/' + m[2]!,
+      );
+      for (final m in _englishDate.allMatches(folded)) {
+        final month = _months.indexOf(m[2]!) + 1;
+        if (month == 0) continue;
+        final year = int.parse(m[3]!);
+        candidates.add((year < 100 ? year + 2000 : year, month, int.parse(m[1]!)));
+      }
+      _dmyStrictRe.allMatches(dateText).forEach(addDateMatch);
       // 2) "16108/2020": the first slash was read as a "1"
       if (candidates.isEmpty) {
         for (final m in _slashAsOneRe.allMatches(line.text)) {
@@ -1006,11 +1253,7 @@ class ReceiptFieldExtractor {
       // Remove clock times so "18:55:02 - 09/08" cannot be read as 02-09/08 (two-digit years).
       final noTime = line.text.replaceAll(_timeRe, ' ');
       if (candidates.isEmpty) {
-        for (final m in _dmyRe.allMatches(noTime)) {
-          var y = int.parse(m.group(3)!);
-          if (y < 100) y += 2000;
-          candidates.add((y, int.parse(m.group(2)!), int.parse(m.group(1)!)));
-        }
+        _dmyRe.allMatches(noTime).forEach(addDateMatch);
       }
       if (candidates.isEmpty) {
         for (final m in _looseDmyRe.allMatches(line.text)) {
@@ -1022,6 +1265,9 @@ class ReceiptFieldExtractor {
         candidates.add((int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!)));
       }
       for (final m in _viRe.allMatches(folded)) {
+        candidates.add((int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!)));
+      }
+      for (final m in _viShortMonthRe.allMatches(folded)) {
         candidates.add((int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!)));
       }
       for (final (y, mo, d) in candidates) {
@@ -1062,8 +1308,17 @@ class ReceiptFieldExtractor {
     'megamarket', 'emart', 'satramart', 'haprofood', '7eleven', 'kfc', 'lotteria', 'jollibee', 'highlands',
     'starbucks', 'thecoffeehouse', 'phuclong', 'katinat', 'trungnguyen', 'mcdonald', 'petrolimex', 'pvoil',
     'guardian', 'watsons', 'medicare', 'thegioididong', 'dienmayxanh', 'fptshop', 'longchau', 'pharmacity',
-    'minimart', 'nhasach', 'coffee', 'cafe', 'trasua',
+    'uniqlo', 'minimart', 'nhasach', 'coffee', 'cafe', 'trasua',
   ];
+
+  static final RegExp _contactNumber = RegExp(
+    r'(?<!\p{L})(?:sđt|sdt|đt|dt|tel|hotline|điện thoại|dien thoai|fax|mst|mã số thuế|ma so thue)'
+    r'\s*[:.-]?\s*,?\s*\+?\d(?:[\s.()-]*\d){7,12}\b',
+    unicode: true,
+    caseSensitive: false,
+  );
+
+  static final _nonMerchant = RegExp(r'^(phieu tinh tien|phieu thanh toan|hoa don ban le|ten dai ly|in luc\s*:.*|baemin|grabfood|shopeefood)$');
 
   static final RegExp _sellerSkip = RegExp(
     r'^(hoa\s*don|phieu|bien\s*lai|receipt|invoice|www\b|https?|mst|ma\s*so\s*thue|dt|sdt|tel|hotline|dc|d/c|dia\s*chi|ngay|gio|so\s*hd|so\s*phieu|quay|thu\s*ngan|nhan\s*vien|ban\s*hang|khach\s*hang|stt|ten\s*hang|mat\s*hang|t\.?\s*tien|d\.?\s*gia|don\s*gia|thanh\s*tien|sl\b|so\s*luong)\b',
@@ -1073,13 +1328,66 @@ class ReceiptFieldExtractor {
     r'^(cua\s*hang|chi\s*nhanh|sieu\s*thi|ten\s*dai\s*ly)\s*[:\-]',
   );
 
+  static String _cardMerchantName(String raw) {
+    // Terminal identifiers surround the chain name on bank slips.
+    final match = RegExp(
+      r'^(?:[a-z]{2,4}[\s_-]+|\d{3,6}[\s_-]+)?(vinmart|winmart)(?:[\s_-]+\d{3,6}[\s_-]+[a-z]{2,6})?$',
+      caseSensitive: false,
+    ).firstMatch(raw.trim());
+    return match?.group(1) ?? _cleanSeller(raw.replaceFirst(RegExp(r'^\.+'), ''));
+  }
+
+  static String _sellerTitle(List<LocalOcrBoxLine> boxes, String raw) {
+    final title = _cleanSeller(raw);
+    final website = RegExp(r'\bwww\.([a-z0-9]+)\.\w+$', caseSensitive: false).firstMatch(title);
+    if (website != null && VietnameseText.compact(title.substring(0, website.start)) ==
+        website[1]!.toLowerCase()) {
+      return title.substring(0, website.start).trim().replaceAll(' ', '');
+    }
+    if (boxes.length != 2) return title;
+    final first = boxes.first.text.trim(), last = boxes.last.text.trim();
+    final a = VietnameseText.compact(first), b = VietnameseText.compact(last);
+    if (a.length >= 5 && b.startsWith(a) && _cleanSeller(last).isNotEmpty) {
+      return _cleanSeller(last);
+    }
+    if (a.length >= 5 && b.startsWith('congty') && b.contains(a)) return first;
+    // Prefer the branch to the parent cooperative printed above it.
+    if (b.startsWith('coopfood') && a.endsWith('coop') && a.length <= 12) {
+      return last.replaceFirst(RegExp(r'^co\.?op\s+food\b', caseSensitive: false), 'Co.op Food');
+    }
+    if (boxes.first.confidence >= 0.9 && boxes.last.confidence < 0.6 &&
+        b.length >= 5 && a.endsWith(b.substring(b.length - 5))) return first;
+    return title;
+  }
+
+  // On card slips the bank logo can score higher than the merchant.
+  LocalOcrBoxLine? _merchantValue(List<LocalOcrBoxLine> lines) {
+    for (final label in lines.take(12)) {
+      if (!RegExp(r'^[a-z]?tendaily$').hasMatch(VietnameseText.compact(label.text))) continue;
+      for (final value in lines.take(12)) {
+        if (value.x1 < label.x2 || value.confidence < 0.65) continue;
+        if ((label.yc - value.yc).abs() > (label.y2 - label.y1) * 0.8) continue;
+        final name = VietnameseText.fold(value.text);
+        if (RegExp(r'[a-z]{3}').hasMatch(name) && !_sellerSkip.hasMatch(name) &&
+            _chainHit(VietnameseText.compact(value.text))) {
+          return value;
+        }
+      }
+    }
+    return null;
+  }
+
   _SellerHit? _extractSeller(List<LocalOcrBoxLine> lines, int imageHeight) {
     if (lines.isEmpty) return null;
+    final merchant = _merchantValue(lines);
+    if (merchant != null) {
+      return _SellerHit(_cardMerchantName(merchant.text), merchant, 10, merchant.confidence);
+    }
     final maxY = _headerLimit(lines, 0.40);
     _SellerHit? best;
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
-      if (line.yc > maxY) continue;
+      if (line.yc > maxY || _nonMerchant.hasMatch(VietnameseText.fold(line.text))) continue;
       final rawFolded = VietnameseText.fold(line.text);
       final cleaned = _cleanSeller(line.text);
       final folded = VietnameseText.fold(cleaned);
@@ -1090,6 +1398,7 @@ class ReceiptFieldExtractor {
       if (!RegExp(r'[a-z]{3}').hasMatch(folded)) continue;
       if (digits > cleaned.length * 0.35) continue;
       if (_sellerSkip.hasMatch(folded) || _sellerSkip.hasMatch(rawFolded)) continue;
+      if (RegExp(r'\b(dat\s*hang|lien\s*he)\b').hasMatch(folded)) continue;
       final chain = _chainHit(compact);
       if (!chain && _looksLikeAddress(folded)) continue;
       if (!chain && _kindOf(compact) != null) continue;
@@ -1105,17 +1414,24 @@ class ReceiptFieldExtractor {
         best = _SellerHit(cleaned, line, score, (0.45 + score / 12).clamp(0.4, 0.97).toDouble());
       }
     }
+    // Keep a printed store domain as evidence when the only alternative is a product code.
+    final header = lines.first;
+    if (RegExp(r'^www\.[a-z0-9-]+\.(vn|com|com\.vn)$', caseSensitive: false).hasMatch(header.text.trim()) &&
+        (best == null || RegExp(r'^\d{3,}[-.]').hasMatch(best.text))) {
+      return _SellerHit(header.text.trim(), header, 0.1, 0.4);
+    }
     if (best != null) return best;
     // Second pass: the first plausible line even if it looks like a street word
     // (e.g. the shop is called "PHO MO"); still skips titles, labels and numbers.
     for (final line in lines) {
-      if (line.yc > maxY) continue;
+      if (line.yc > maxY || _nonMerchant.hasMatch(VietnameseText.fold(line.text))) continue;
       final cleaned = _cleanSeller(line.text);
       final folded = VietnameseText.fold(cleaned);
       final letters = RegExp(r'[a-z]').allMatches(folded).length;
       final digits = RegExp(r'\d').allMatches(cleaned).length;
       if (letters < 4 || cleaned.length > 60 || digits > cleaned.length * 0.35) continue;
       if (!RegExp(r'[a-z]{3}').hasMatch(folded) || _sellerSkip.hasMatch(folded)) continue;
+      if (RegExp(r'\b(dat\s*hang|lien\s*he)\b').hasMatch(folded)) continue;
       if (_kindOf(VietnameseText.compact(cleaned)) != null) continue;
       return _SellerHit(cleaned, line, 0.1, 0.4);
     }

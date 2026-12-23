@@ -28,7 +28,33 @@ void main() {
   const extractor = ReceiptFieldExtractor();
   final now = DateTime(2026, 12, 11);
 
+  test('reads printed dates and rejects impossible calendar days', () {
+    DateTime? parse(String text) => extractor.extract(ocrOf([box(text, 20, 90)]), now: now).issuedAt;
+    expect(parse('15 Feb 21 12:18'), DateTime(2021, 2, 15, 12, 18));
+    expect(parse('12/18/2020 09:31'), DateTime(2020, 12, 18, 9, 31));
+    expect(parse('30/1172020'), DateTime(2020, 11, 30));
+    expect(parse('31 Feb 21'), isNull);
+  });
+
+  test('rejects document titles and print times as merchant', () {
+    final receipt = ocrOf([box('PHIEU TINH TIEN', 20, 40), box('In lúc: 17:35', 20, 80)]);
+    expect(extractor.extract(receipt).sellerName, isEmpty);
+  });
+
   group('total', () {
+    test('uses payable amount after discount', () {
+      final receipt = ocrOf([
+        box('Tổng tiền hàng', 20, 600), box('65.000', 500, 600),
+        box('Tiền phải trả', 20, 680), box('52.000', 500, 680),
+      ]);
+      expect(extractor.extract(receipt).totalMinor, 52000);
+    });
+
+    test('keeps a thousands group separated by comma and whitespace', () {
+      final receipt = ocrOf([box('Tổng cộng', 20, 600), box('55, 000', 500, 600)]);
+      expect(extractor.extract(receipt).totalMinor, 55000);
+    });
+
     test('cash tendered under "Tổng cộng" is not the total (Co.opmart column layout)', () {
       // labels in the left column, values in the right column, rows slightly offset
       final f = extractor.extract(ocrOf([
@@ -100,6 +126,22 @@ void main() {
   });
 
   group('date', () {
+    test('recovers broken digits only with a full dotted year or a labelled clock', () {
+      DateTime? parse(String raw) => extractor.extract(ocrOf([box(raw, 20, 90)]), now: now).issuedAt;
+      expect(parse('2.8.02.2)21 09.46')?.day, 28);
+      expect(parse('Ngày: 11/03021Giờ12:07')?.month, 3);
+      expect(parse('Mã đơn 11/03021'), isNull);
+    });
+
+    test('repairs broken years and keeps ambiguous dates day-first', () {
+      DateTime? parse(String raw) => extractor.extract(ocrOf([box(raw, 20, 90)]), now: now).issuedAt;
+      expect(parse('26.02.2)21 19:20'), DateTime(2021, 2, 26, 19, 20));
+      expect(parse('28.02.2 021'), DateTime(2021, 2, 28));
+      expect(parse('Date: 01/29/21'), DateTime(2021, 1, 29));
+      expect(parse('Date: 01/02/2021'), DateTime(2021, 2, 1));
+      expect(parse('31.02.2)21'), isNull);
+    });
+
     test('time printed before the date does not break parsing', () {
       final f = extractor.extract(ocrOf([box('Thời gian: 18:55:02 - 09/08/2020', 100, 200, x2: 600)]), now: now);
       expect(f.issuedAt, DateTime(2020, 8, 9, 18, 55));
@@ -208,6 +250,24 @@ void main() {
       expect(dateOf('Số GD: 000AB2212008004024 Ngày: 16108/2020-18:36')?.day, 16);
       expect(dateOf('Thời gian 09 50:24 - 13/08/2020')?.day, 13);
       expect(dateOf('18:55:02 - 09/08/2020')?.day, 9);
+      expect(dateOf('21 Th5, 2020 12:24:09'), DateTime(2020, 5, 21, 12, 24));
+      expect(dateOf('NGAY: 13/08/2620'), DateTime(2020, 8, 13));
+    });
+
+    test('does not parse 1000 inside 54.1000 and handles negative change (000123 layout)', () {
+      final f1 = extractor.extract(ocrOf([
+        box('TONGCONG', 100, 960, x2: 500), box('54.1000', 800, 962),
+        box('TIEN MAT (VND)', 100, 1229, x2: 490), box('70.000d', 800, 1246),
+        box('TIEN THOI LAI', 100, 1306, x2: 470), box('-15.900d', 800, 1331),
+      ], h: 2000), now: now);
+      expect(f1.totalMinor, isNot(1000));
+
+      final f2 = extractor.extract(ocrOf([
+        box('TONGCONG', 100, 960, x2: 500), box('54.100', 800, 962),
+        box('TIEN KHACH TRA', 100, 1229, x2: 490), box('70.000d', 800, 1246),
+        box('TIEN THOI LAI', 100, 1306, x2: 470), box('-15.900d', 800, 1331),
+      ], h: 2000), now: now);
+      expect(f2.totalMinor, 54100);
     });
   });
 }

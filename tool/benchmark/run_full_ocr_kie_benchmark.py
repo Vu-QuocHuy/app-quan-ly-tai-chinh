@@ -34,7 +34,7 @@ import ocr_mirror_dump as om  # noqa: E402
 OCR_DIR = ROOT / "android/app/src/main/assets/ocr"
 DATA_DIR = ROOT / "tool/kaggle_layout_kie/dataset"
 TRAIN_IMAGES = ROOT / "train_images"
-UIT_IMAGES = ROOT / "data0.7"
+UIT_IMAGES = ROOT / "artifacts/ocr4/uit_train"
 OUT_TMP = Path("/tmp/ocr_kie_bench")
 OUT_TMP.mkdir(parents=True, exist_ok=True)
 OUT_JSON = ROOT / "artifacts/full_ocr_kie_timing.json"
@@ -181,8 +181,10 @@ def run_live_e2e_timing(det_sess, rec_sess, kie_sess):
     mc_imgs = sorted(TRAIN_IMAGES.glob("*.jpg"))
     uit_imgs = sorted(p for p in UIT_IMAGES.glob("*.jpg") if p.name in uit_pos)
     rng = random.Random(SEED)
-    mc_sample = rng.sample(mc_imgs, min(100, len(mc_imgs)))
-    uit_sample = rng.sample(uit_imgs, min(100, len(uit_imgs)))
+    if len(mc_imgs) < 100 or len(uit_imgs) < 100:
+        raise ValueError(f"Need 100 images per set, found {len(mc_imgs)} in {TRAIN_IMAGES} and {len(uit_imgs)} in {UIT_IMAGES}")
+    mc_sample = rng.sample(mc_imgs, 100)
+    uit_sample = rng.sample(uit_imgs, 100)
     sample = [("mcocr", p) for p in mc_sample] + [("uit_pos", p) for p in uit_sample]
 
     # Warmup
