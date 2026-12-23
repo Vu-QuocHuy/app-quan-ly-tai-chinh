@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoadon_insight/core/config/feature_flags.dart';
 import 'package:hoadon_insight/core/database/app_database.dart';
+import 'package:hoadon_insight/core/errors/app_exception.dart';
 import 'package:hoadon_insight/core/providers/app_providers.dart';
 import 'package:hoadon_insight/features/chat/data/assistant_command_client.dart';
 import 'package:hoadon_insight/features/chat/domain/assistant_command.dart';
@@ -13,11 +14,13 @@ import 'package:hoadon_insight/features/chat/presentation/chat_screen.dart';
 import 'package:hoadon_insight/features/debts/data/debt_repository.dart';
 import 'package:hoadon_insight/features/invoices/domain/invoice_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 
 class _Planner extends AssistantCommandClient {
   final List<AssistantCommand> commands = [];
   final List<AssistantCommand?> pendingSeen = [];
   final List<AssistantCommand?> lastSeen = [];
+  Object? error;
   @override
   bool get isConfigured => true;
   @override
@@ -29,6 +32,7 @@ class _Planner extends AssistantCommandClient {
   }) async {
     pendingSeen.add(pending);
     lastSeen.add(last);
+    if (error != null) throw error!;
     return commands.removeAt(0);
   }
 }
@@ -109,11 +113,14 @@ void main() {
       expect(find.text('Bạn nợ người đó hay người đó nợ bạn?'), findsOneWidget);
       expect(await container.read(debtRepositoryProvider).loadDebts(), isEmpty);
       await send(tester, 'Nam nợ tôi');
+      expect(await container.read(debtRepositoryProvider).loadDebts(), isEmpty);
+      await send(tester, 'Có');
       final first =
           (await container.read(debtRepositoryProvider).loadDebts()).single;
       expect(first.amountMinor, 500000);
       expect(planner.pendingSeen.last!.personName, 'Nam');
       await send(tester, 'Sửa khoản vừa ghi thành 600k');
+      await send(tester, 'Có');
       final updated =
           (await container.read(debtRepositoryProvider).loadDebts()).single;
       expect(updated.id, first.id);
@@ -152,6 +159,53 @@ void main() {
     await send(tester, 'Hủy');
     expect(await container.read(debtRepositoryProvider).loadDebts(), isEmpty);
     expect(find.textContaining('Đã hủy yêu cầu'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('C7: a write waits for "có"; "không" discards it', (
+    tester,
+  ) async {
+    const owe = AssistantCommand(
+      kind: 'debt',
+      personName: 'Nam',
+      amountMinor: 500000,
+      debtDirection: 'i_owe',
+    );
+    planner.commands.addAll([owe, owe]);
+    final repo = container.read(debtRepositoryProvider);
+    await open(tester);
+    await send(tester, 'Tôi nợ Nam 500k');
+    expect(find.textContaining('"có"'), findsOneWidget);
+    expect(await repo.loadDebts(), isEmpty);
+    await send(tester, 'Không');
+    expect(find.textContaining('Đã hủy'), findsOneWidget);
+    expect(await repo.loadDebts(), isEmpty);
+    await send(tester, 'Tôi nợ Nam 500k');
+    await send(tester, 'Có');
+    expect((await repo.loadDebts()).single.amountMinor, 500000);
+    // Confirming or cancelling never calls the model.
+    expect(planner.lastSeen, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('C7: AI budget exceeded says so instead of "offline"', (
+    tester,
+  ) async {
+    // What SupabaseFunctionClient throws for the server's 429 body.
+    planner.error = NetworkException(
+      'FinmiAI unavailable',
+      cause: FunctionException(
+        status: 429,
+        details: {'code': 'AI_COST_BUDGET_EXCEEDED', 'message': 'x'},
+      ),
+    );
+    await open(tester);
+    await send(tester, 'Tôi nợ Nam 500k');
+    expect(find.textContaining('hết lượt AI hôm nay'), findsOneWidget);
+    expect(find.textContaining('kết nối'), findsNothing);
+    expect(find.textContaining('Chưa xác nhận'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -201,6 +255,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await send(tester, 'Chi 45k ăn sáng');
+        await send(tester, 'có');
 
         final saved = await tester.runAsync(
           () => scoped.read(invoiceRepositoryProvider).fetchInvoicePage(),
