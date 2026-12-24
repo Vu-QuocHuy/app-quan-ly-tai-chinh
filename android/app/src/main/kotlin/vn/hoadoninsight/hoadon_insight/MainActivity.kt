@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : FlutterActivity() {
     private val ocrExecutor = Executors.newSingleThreadExecutor()
+    private var stream: LocalSpeechToTextEngine.PcmStream? = null
     private val sttExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     // Engines are created and used only on their executor thread; onDestroy closes them
@@ -108,22 +109,40 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoadoninsight/local_stt")
             .setMethodCallHandler { call, result ->
-                if (call.method != "transcribeWav") {
+                if (call.method !in listOf("transcribeWav", "beginPcm", "appendPcm", "endPcm", "cancelPcm")) {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
                 val bytes = call.argument<ByteArray>("bytes")
                 val locale = call.argument<String>("locale") ?: "vi-VN"
-                if (bytes == null || bytes.isEmpty()) {
+                if (call.method in listOf("transcribeWav", "appendPcm") && (bytes == null || bytes.isEmpty())) {
                     result.error("invalid_args", "Missing WAV audio bytes", null)
                     return@setMethodCallHandler
                 }
                 sttExecutor.execute {
                     try {
-                        val engine = localSttEngine ?: LocalSpeechToTextEngine(applicationContext).also {
+                        val fast = packageName.endsWith(".dev.voicebench")
+                        val engine = localSttEngine ?: LocalSpeechToTextEngine(applicationContext,
+                            reuseDecoderTensor = fast, optimized = fast, smallThreads = if (fast) 1 else 2).also {
                             localSttEngine = it
                         }
-                        val stt = engine.transcribeWav(bytes, locale)
+                        if (call.method != "transcribeWav") check(fast)
+                        val stt = when (call.method) {
+                            "beginPcm" -> {
+                                stream?.close()
+                                engine.ensureInitialized()
+                                stream = engine.PcmStream(FloatArray(32 * 16000))
+                                null
+                            }
+                            "appendPcm" -> { checkNotNull(stream).append(checkNotNull(bytes)); null }
+                            "cancelPcm" -> { stream?.close(); stream = null; null }
+                            "endPcm" -> checkNotNull(stream).also { stream = null }.use { it.finish() }
+                            else -> engine.transcribeWav(checkNotNull(bytes), locale)
+                        }
+                        if (stt == null) {
+                            mainHandler.post { result.success(null) }
+                            return@execute
+                        }
                         val payload = mapOf(
                             "text" to stt.text,
                             "audioMs" to stt.audioMs,
@@ -135,6 +154,8 @@ class MainActivity : FlutterActivity() {
                         )
                         mainHandler.post { result.success(payload) }
                     } catch (e: Throwable) {
+                        stream?.close()
+                        stream = null
                         mainHandler.post {
                             result.error("local_stt_failed", e.message ?: "Local STT error", null)
                         }
@@ -249,7 +270,7 @@ class MainActivity : FlutterActivity() {
         if (ocrEngine != null || sttEngine != null) {
             Thread {
                 ocrExecutor.awaitTermination(10, TimeUnit.SECONDS)
-                sttExecutor.awaitTermination(10, TimeUnit.SECONDS)
+                if (sttExecutor.awaitTermination(10, TimeUnit.SECONDS)) stream?.close()
                 ocrEngine?.close()
                 sttEngine?.close()
             }.apply { isDaemon = true }.start()

@@ -195,6 +195,9 @@ void main() {
       final rec = <String, dynamic>{'image_id': id, 'confidence': fields.totalConfidence.name};
 
       final gTotal = (g['total'] as num?)?.toInt();
+      rec['gt_total'] = gTotal;
+      rec['pred_total'] = fields.totalMinor;
+      rec['total_evidence'] = fields.totalEvidence;
       if (gTotal != null && gTotal > 0) {
         final s = stats['total']!;
         s[0]++;
@@ -205,6 +208,8 @@ void main() {
         if (!ok) errors.add({'image_id': id, 'field': 'total', 'gt': gTotal, 'pred': fields.totalMinor, 'conf': fields.totalConfidence.name, 'evidence': fields.totalEvidence});
       }
       final gDate = g['date'] as String?;
+      rec['gt_date'] = gDate;
+      rec['pred_date'] = _iso(fields.issuedAt);
       if (gDate != null && gDate.isNotEmpty) {
         final s = stats['date']!;
         s[0]++;
@@ -216,6 +221,8 @@ void main() {
         if (!ok) errors.add({'image_id': id, 'field': 'date', 'gt': gDate, 'pred': pred, 'raw': fields.dateRaw});
       }
       final gSeller = g['seller'] as String?;
+      rec['gt_seller'] = gSeller;
+      rec['pred_seller'] = fields.sellerName;
       if (gSeller != null && gSeller.trim().isNotEmpty) {
         final s = stats['seller']!;
         s[0]++;
@@ -230,9 +237,12 @@ void main() {
         if (fields.sellerName.isNotEmpty) sl[1]++;
         if (lenient) sl[2]++;
         rec['seller_ok'] = ok;
+        rec['seller_lenient_ok'] = lenient;
         if (!ok) errors.add({'image_id': id, 'field': 'seller', 'gt': gSeller, 'pred': fields.sellerName, 'sim': double.parse(sim.toStringAsFixed(2))});
       }
       final gAddr = _gtAddress(g, ocr);
+      rec['gt_address'] = gAddr;
+      rec['pred_address'] = fields.sellerAddress ?? '';
       if (gAddr.isNotEmpty) {
         final s = stats['address']!;
         s[0]++;
@@ -265,9 +275,30 @@ void main() {
       };
     }
 
+    // Address is optional for expense tracking. Keep four-field scores for comparison.
+    Map<String, dynamic> joint(String sellerKey, {bool includeAddress = false}) {
+      final keys = [
+        'total_ok',
+        'date_ok',
+        sellerKey,
+        if (includeAddress) 'address_ok',
+      ];
+      final complete = perImage.where((r) => keys.every(r.containsKey)).toList();
+      final correct = complete.where((r) => keys.every((k) => r[k] == true)).length;
+      return {
+        'n': complete.length,
+        'correct': correct,
+        'accuracy_pct': complete.isEmpty ? null : double.parse((100 * correct / complete.length).toStringAsFixed(2)),
+      };
+    }
     msList.sort();
     final report = {
       'images': images,
+      'all_three': joint('seller_ok'),
+      'all_three_lenient': joint('seller_lenient_ok'),
+      'all_four': joint('seller_ok', includeAddress: true),
+      'all_four_lenient': joint('seller_lenient_ok', includeAddress: true),
+      'per_image': perImage,
       'dumps': dumps,
       'ids_filter': env['IDS'] != null ? '${env['IDS']}#${env['IDS_KEY'] ?? 'locked_test'}' : null,
       'total': field('total'),
@@ -284,6 +315,6 @@ void main() {
     File(outPath).createSync(recursive: true);
     File(outPath).writeAsStringSync(const JsonEncoder.withIndent(' ').convert(report));
     // ignore: avoid_print
-    print(const JsonEncoder.withIndent(' ').convert({...report}..remove('errors')));
+    print(const JsonEncoder.withIndent(' ').convert({...report}..remove('errors')..remove('per_image')));
   });
 }

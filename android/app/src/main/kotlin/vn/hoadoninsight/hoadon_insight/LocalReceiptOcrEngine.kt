@@ -70,6 +70,7 @@ class LocalReceiptOcrEngine(
      * recognizer run on one short line cannot use 4 threads well, 4 lines can.
      */
     private val recWorkers: Int = threads,
+    private val kieModelFile: File? = null,
 ) {
 
     companion object {
@@ -106,10 +107,12 @@ class LocalReceiptOcrEngine(
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
     @Volatile private var detSession: OrtSession? = null
     @Volatile private var recSession: OrtSession? = null
-    private val kieEngine = LocalReceiptKieEngine(context, threads)
-    private val modelName: String = recModelFile?.let {
-        "ppocrv6_tiny_det+${it.nameWithoutExtension}+layout_kie_int8"
-    } ?: MODEL_NAME
+    private val kieEngine = LocalReceiptKieEngine(context, threads, kieModelFile)
+    private val modelName: String = if (recModelFile != null || kieModelFile != null) {
+        "ppocrv6_tiny_det+${recModelFile?.nameWithoutExtension ?: "viesvtr_int8_static"}+${kieModelFile?.nameWithoutExtension ?: "layout_kie_int8"}"
+    } else {
+        MODEL_NAME
+    }
     private val initLock = Any()
     private val parallelRec = recWorkers > 1
     @Volatile private var recPool: ExecutorService? = null
@@ -119,6 +122,11 @@ class LocalReceiptOcrEngine(
 
     private fun checkCancelled() {
         if (closed || activeCancel?.get() == true) throw CancellationException("OCR cancelled")
+    }
+
+    fun warmUp() {
+        ensureInitialized()
+        kieEngine.warmUp()
     }
 
     private fun ensureInitialized() {
@@ -271,7 +279,30 @@ class LocalReceiptOcrEngine(
                 crops.add(Bitmap.createBitmap(bitmap, x1, y1, x2 - x1, y2 - y1))
             }
         }
-        val recognized = recognizeAll(crops)
+        val recognized = recognizeAll(crops).toMutableList()
+        // Retry at most two faint date lines with a small margin around clipped digits.
+        val dateHint = Regex("(?i)(ngày|ngay|date|[0-9]{1,2}[./-][0-9]{1,2}[./-]20)")
+        val fullDate = Regex("[0-9]{1,2}[./-][0-9]{1,2}[./-]20[0-9]{2}")
+        var retries = 0
+        for (i in recognized.indices) {
+            if (retries >= 2) break
+            val (text, confidence) = recognized[i]
+            if (confidence >= 0.90 || !dateHint.containsMatchIn(text) ||
+                text.count { it.isDigit() } < 5 || fullDate.containsMatchIn(text)) continue
+            val (left, top, right, bottom) = clamped[i] ?: continue
+            val pad = max(2, (bottom - top) / 8)
+            val x = max(0, left - pad)
+            val y = max(0, top - pad)
+            val w = min(bitmap.width, right + pad) - x
+            val h = min(bitmap.height, bottom + pad) - y
+            if (w == bitmap.width && h == bitmap.height) continue
+            checkCancelled()
+            retries++
+            val retry = recognizeCrop(Bitmap.createBitmap(bitmap, x, y, w, h))
+            if (retry.second > confidence && fullDate.containsMatchIn(retry.first)) {
+                recognized[i] = retry
+            }
+        }
 
         val lines = ArrayList<OcrLineResult>(boxes.size)
         val perBox = ArrayList<BoxRecognition>(boxes.size)
@@ -306,7 +337,6 @@ class LocalReceiptOcrEngine(
         if (pool == null || crops.count { it != null } < 2) {
             return crops.map { crop ->
                 if (crop == null) Pair("", 0.0) else {
-                    checkCancelled()
                     recognizeCrop(crop)
                 }
             }
@@ -314,7 +344,6 @@ class LocalReceiptOcrEngine(
         val futures: List<Future<Pair<String, Double>>?> = crops.map { crop ->
             crop?.let {
                 pool.submit<Pair<String, Double>> {
-                    checkCancelled()
                     recognizeCrop(it)
                 }
             }
@@ -334,12 +363,13 @@ class LocalReceiptOcrEngine(
     /** Recognizes (and recycles) one crop; tall crops are turned 90 deg clockwise first. Text is trimmed and NFC-normalized. */
     private fun recognizeCrop(source: Bitmap): Pair<String, Double> {
         var crop = source
-        if (crop.height > crop.width * 1.5f) {
-            val rotated = rotateBitmap(crop, 90)
-            if (rotated !== crop) crop.recycle()
-            crop = rotated
-        }
         try {
+            checkCancelled()
+            if (crop.height > crop.width * 1.5f) {
+                val rotated = rotateBitmap(crop, 90)
+                if (rotated !== crop) crop.recycle()
+                crop = rotated
+            }
             val (text, conf) = runRecognition(crop)
             return Pair(Normalizer.normalize(text.trim(), Normalizer.Form.NFC), conf)
         } finally {
@@ -383,7 +413,7 @@ class LocalReceiptOcrEngine(
 
     /** Scores an orientation (90/180/270 deg clockwise) by recognizing the longest boxes of the unrotated image. */
     private fun scoreOrientation(bitmap: Bitmap, boxes: List<IntArray>, degrees: Int): Double {
-        val results = ArrayList<BoxRecognition>()
+        val crops = ArrayList<Bitmap>()
         for (index in longestBoxIndices(boxes, degrees == 90 || degrees == 270)) {
             checkCancelled()
             val box = boxes[index]
@@ -397,11 +427,10 @@ class LocalReceiptOcrEngine(
 
             val crop = Bitmap.createBitmap(bitmap, x1, y1, cw, ch)
             val turned = rotateBitmap(crop, degrees)
-            if (turned !== crop) crop.recycle()
-            val (text, conf) = recognizeCrop(turned)
-            results.add(BoxRecognition(text, conf))
+            if (turned !== crop && crop !== bitmap) crop.recycle()
+            crops.add(turned)
         }
-        return weightedConfidence(results)
+        return weightedConfidence(recognizeAll(crops).map { (text, conf) -> BoxRecognition(text, conf) })
     }
 
     private fun decodeUprightBitmap(bytes: ByteArray): Bitmap? {

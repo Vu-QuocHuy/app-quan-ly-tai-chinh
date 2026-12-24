@@ -119,7 +119,7 @@ void main() {
   });
 
   test(
-    'silence never sends before speech and finalizes once after 2.5 seconds',
+    'silence never sends before speech and finalizes once after 1.5 seconds',
     () {
       final vad = VoiceActivity();
       final now = DateTime(2026);
@@ -131,11 +131,11 @@ void main() {
         false,
       );
       expect(
-        vad.sample(-60, now.add(const Duration(milliseconds: 13600))),
+        vad.sample(-60, now.add(const Duration(milliseconds: 12600))),
         false,
       );
       expect(
-        vad.sample(-60, now.add(const Duration(milliseconds: 13700))),
+        vad.sample(-60, now.add(const Duration(milliseconds: 12700))),
         true,
       );
       expect(vad.sample(-60, now.add(const Duration(seconds: 20))), false);

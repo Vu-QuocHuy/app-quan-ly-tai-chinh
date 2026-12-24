@@ -115,7 +115,7 @@ Kiểm tra trên môi trường test sau khi deploy backend:
 - Thu/chi: tạo khoản rồi “Sửa khoản vừa ghi thành 600k” sửa cùng ID; kiểm tra không tạo bản ghi dư.
 - Lịch: thu định kỳ hàng tháng; chi định kỳ tạo lịch nhắc, không tự coi là khoản đã thanh toán.
 - Nhóm/quỹ: tạo nhóm, thu/chi quỹ, sửa khoản quỹ vừa ghi; không chi vượt số dư hoặc sửa khoản của người khác. Tên nhóm không rõ/trùng phải hỏi lại; mở chia tiền phải đúng nhóm.
-- Voice: ngừng khoảng 2,5 giây tự gửi một lần và giữ từ cuối; dừng thủ công giữ chữ để sửa; hủy, không nói hoặc từ chối quyền không tự gửi. Kiểm tra micro thật và tiếng ồn trên web/thiết bị mục tiêu. AI chỉ trả text, không phát giọng nói.
+- Voice: ngừng khoảng 1,5 giây tự gửi một lần và giữ từ cuối; dừng thủ công giữ chữ để sửa; hủy, không nói hoặc từ chối quyền không tự gửi. Kiểm tra micro thật và tiếng ồn trên web/thiết bị mục tiêu. AI chỉ trả text, không phát giọng nói.
 - Xem log `ai-api` nếu gặp `UNKNOWN_ACTION`, thiếu RPC, HTTP 401 hoặc lỗi cấu hình router/model. Chỉ phát hành app mới sau khi backend sẵn sàng cho `assistant_command`.
 
 Có thể chạy bộ đánh giá 29 câu VI/EN bằng `npx deno run --allow-env --allow-net tool/eval_finmi_ai.mjs`. Cung cấp qua môi trường cục bộ: `FINMI_AI_URL` là URL đầy đủ `https://<PROJECT_REF>.supabase.co/functions/v1/ai-api`, `FINMI_AI_ACCESS_TOKEN` là access JWT của người dùng test đang đăng nhập, `FINMI_AI_PUBLISHABLE_KEY` là publishable key. Script chỉ gọi parser, không thực thi thao tác ghi; không commit các giá trị này. Đây là kiểm tra với model thật, có dùng quota/chi phí AI.

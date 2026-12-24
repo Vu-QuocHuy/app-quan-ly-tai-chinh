@@ -32,6 +32,9 @@ val releaseSigningConfigured = listOf(
     releaseKeyPassword,
 ).all { !it.isNullOrEmpty() }
 
+val voiceBench = System.getenv("FINMI_VOICE_BENCH") == "1"
+val ocrBench = System.getenv("FINMI_OCR_BENCH") == "1"
+
 android {
     namespace = "vn.hoadoninsight.hoadon_insight"
     compileSdk = flutter.compileSdkVersion
@@ -61,7 +64,11 @@ android {
     productFlavors {
         create("dev") {
             dimension = "environment"
-            applicationIdSuffix = ".dev"
+            applicationIdSuffix = when {
+                voiceBench -> ".dev.voicebench"
+                ocrBench -> ".dev.ocrbench"
+                else -> ".dev"
+            }
             versionNameSuffix = "-dev"
         }
         create("staging") {
@@ -71,6 +78,21 @@ android {
         }
         create("production") {
             dimension = "environment"
+        }
+    }
+
+    if (voiceBench) {
+        sourceSets.maybeCreate("devProfile").apply {
+            assets.srcDir("../../build/voice_v1/assets")
+            java.srcDir("src/voiceBench/kotlin")
+            manifest.srcFile("src/voiceBench/AndroidManifest.xml")
+        }
+    }
+
+    if (ocrBench) {
+        sourceSets.maybeCreate("devDebug").apply {
+            java.srcDir("src/ocrBench/kotlin")
+            manifest.srcFile("src/ocrBench/AndroidManifest.xml")
         }
     }
 

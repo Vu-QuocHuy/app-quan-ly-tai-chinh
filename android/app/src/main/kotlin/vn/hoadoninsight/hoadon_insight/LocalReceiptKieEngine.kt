@@ -28,6 +28,7 @@ import kotlin.math.roundToInt
 class LocalReceiptKieEngine(
     private val context: Context,
     private val threads: Int = 4,
+    private val kieModelFile: File? = null,
 ) {
 
     companion object {
@@ -52,6 +53,8 @@ class LocalReceiptKieEngine(
     @Volatile private var vocab: VocabData? = null
     private val initLock = Any()
 
+    fun warmUp() = ensureInitialized()
+
     private fun ensureInitialized() {
         if (session != null && vocab != null) return
         synchronized(initLock) {
@@ -59,7 +62,7 @@ class LocalReceiptKieEngine(
                 vocab = loadVocab()
             }
             if (session == null) {
-                val modelFile = copyAssetToCache(MODEL_ASSET, "layout_kie_int8.onnx")
+                val modelFile = kieModelFile ?: copyAssetToCache(MODEL_ASSET, "layout_kie_int8.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(threads)

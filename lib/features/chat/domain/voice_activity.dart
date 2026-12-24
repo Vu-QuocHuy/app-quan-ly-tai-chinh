@@ -1,7 +1,7 @@
 /// Simple energy VAD for native PCM recording. Silence is measured after real
 /// speech, never after opening the microphone or an empty transcript.
 class VoiceActivity {
-  VoiceActivity({this.silence = const Duration(milliseconds: 2500)});
+  VoiceActivity({this.silence = const Duration(milliseconds: 1500)});
   final Duration silence;
   DateTime? _candidate;
   DateTime? _lastSpeech;

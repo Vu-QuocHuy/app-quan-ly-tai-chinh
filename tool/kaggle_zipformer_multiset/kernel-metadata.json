@@ -1,0 +1,20 @@
+{
+  "id": "tuananhnguyendinh/finmi-zipformer-multiset-20261219",
+  "title": "finmi-zipformer-multiset-20261219",
+  "code_file": "Zipformer_Run_All.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "tuananhnguyendinh/finmi-lifemate-voice-bench-20261219",
+    "kynthesis/vivos-vietnamese-speech-corpus-for-asr",
+    "tuananhnguyendinh/finmi-stt-multiset-aux-20261219",
+    "tuananhnguyendinh/finmi-zipformer-v2-2012"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

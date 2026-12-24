@@ -361,9 +361,9 @@ def build_finvoice_texts(is_test: bool, n_items: int):
     names = ["Khang", "Thảo", "Phúc", "Vy", "Dũng", "Ngọc"] if is_test else ["Nam", "Minh", "Hùng", "Lan", "Hoa", "Tuấn", "Hải", "Trang"]
     groups = ["Chuyến đi Phú Quốc", "Team building", "Cà phê cuối tuần"] if is_test else ["Du lịch Đà Lạt", "Ăn trưa văn phòng", "Tiền nhà", "Sinh nhật"]
     amts = (
-        [("28 nghìn", "28k"), ("40 nghìn", "40k"), ("75 nghìn", "75k"), ("180 nghìn", "180k"),
-         ("320 nghìn", "320k"), ("600 nghìn", "600k"), ("1 triệu rưỡi", "1 triệu rưỡi"),
-         ("4 triệu", "4 triệu"), ("5 triệu 5", "5 triệu 5"), ("12 triệu", "12 triệu")]
+        [("hai mươi tám nghìn", "28k"), ("bốn mươi nghìn", "40k"), ("bảy mươi lăm nghìn", "75k"), ("một trăm tám mươi nghìn", "180k"),
+         ("ba trăm hai mươi nghìn", "320k"), ("sáu trăm nghìn", "600k"), ("một triệu rưỡi", "1 triệu rưỡi"),
+         ("bốn triệu", "4 triệu"), ("năm triệu năm", "5 triệu 5"), ("mười hai triệu", "12 triệu")]
         if is_test else
         [("35 nghìn", "35k"), ("50 nghìn", "50k"), ("65 nghìn", "65k"), ("120 nghìn", "120k"),
          ("250 nghìn", "250k"), ("500 nghìn", "500k"), ("1 triệu 2", "1 triệu 2"),

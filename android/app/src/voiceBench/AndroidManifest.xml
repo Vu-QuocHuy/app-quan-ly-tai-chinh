@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="vn.hoadoninsight.hoadon_insight.VoiceBenchActivity"
+            android:permission="android.permission.DUMP" android:exported="true"
+            android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboardHidden" />
+    </application>
+</manifest>

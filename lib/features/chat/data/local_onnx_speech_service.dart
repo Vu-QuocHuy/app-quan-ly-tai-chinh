@@ -47,6 +47,15 @@ class LocalOnnxSpeechService {
   bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  Future<void> beginPcm() => _channel.invokeMethod<void>('beginPcm');
+  Future<void> appendPcm(Uint8List data) =>
+      _channel.invokeMethod<void>('appendPcm', {'bytes': data});
+  Future<void> cancelPcm() => _channel.invokeMethod<void>('cancelPcm');
+  Future<LocalSpeechResponse> endPcm() async {
+    final result = await _channel.invokeMapMethod<Object?, Object?>('endPcm');
+    return LocalSpeechResponse.fromMap(result!);
+  }
+
   /// Returns `null` when native offline STT is unsupported, unregistered, or
   /// returns an unusable response. Callers should report that local STT is
   /// unavailable; voice audio is never sent to a cloud transcription service.
