@@ -36,14 +36,18 @@ data class LocalSpeechResult(
 /**
  * 100% offline Android ONNX Speech-to-Text + Neural VAD engine:
  *   1) Silero VAD v5 (`voice/silero_vad.onnx`, 2.10 MB) — trims leading/trailing silence & skips empty clips
- *   2) Zipformer-30M-RNNT-6000h (INT8 for the app; FP32 can be selected by device benchmark):
+ *   2) Zipformer-30M-RNNT-6000h (INT8, or FP32 in the "Trước tối ưu" demo app, see [ModelSet]):
  *      - `voice/zipformer_encoder_int8.onnx` (26.77 MB)
  *      - `voice/zipformer_decoder_int8.onnx` (1.25 MB)
  *      - `voice/zipformer_joiner_int8.onnx`  (1.00 MB)
  *      - `voice/tokens.txt`                  (20 KB, 2,000 Vietnamese SentencePiece BPE tokens)
  *   3) Pure-Kotlin Kaldi 80-bin Log-Mel Fbank (Povey window, preemph 0.97, 512-pt Radix-2 FFT).
  */
-/** [encoderThreads] is the ONNX Runtime thread count of the Zipformer encoder. */
+/**
+ * [encoderThreads] is the ONNX Runtime thread count of the Zipformer encoder.
+ * V5C = [reuseDecoderTensor], [optimized], [disableArena] and [reuseBuffers] all
+ * on; use [ModelSet.speechEngine] to get the engine of this build.
+ */
 class LocalSpeechToTextEngine(
     private val context: Context,
     private val encoderThreads: Int = 4,
@@ -59,15 +63,10 @@ class LocalSpeechToTextEngine(
 
     companion object {
         private const val VAD_ASSET = "voice/silero_vad.onnx"
-        private const val ENC_ASSET = "voice/zipformer_encoder_int8.onnx"
-        private const val DEC_ASSET = "voice/zipformer_decoder_int8.onnx"
-        private const val JOI_ASSET = "voice/zipformer_joiner_int8.onnx"
         private const val ENC_FP32_ASSET = "bench_models/voice/zipformer_encoder_fp32.onnx"
         private const val DEC_FP32_ASSET = "bench_models/voice/zipformer_decoder_fp32.onnx"
         private const val JOI_FP32_ASSET = "bench_models/voice/zipformer_joiner_fp32.onnx"
         private const val TOKENS_ASSET = "voice/tokens.txt"
-        private const val MODEL_NAME = "silero_vad+zipformer_30m_vi_int8"
-        private const val MODEL_FP32_NAME = "silero_vad+zipformer_30m_vi_fp32"
 
         private const val SAMPLE_RATE = 16000
         private const val FRAME_LEN = 400
@@ -89,7 +88,9 @@ class LocalSpeechToTextEngine(
     }
 
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
-    private val modelName = if (benchmarkFp32) MODEL_FP32_NAME else MODEL_NAME
+    private val precision = if (benchmarkFp32) "fp32" else ModelSet.precision.lowercase()
+    private val modelName = "silero_vad+zipformer_30m_vi_$precision" +
+        if (optimized && disableArena && reuseBuffers) "+v5c" else ""
     @Volatile private var vadSession: OrtSession? = null
     @Volatile private var encSession: OrtSession? = null
     @Volatile private var decSession: OrtSession? = null
@@ -141,10 +142,9 @@ class LocalSpeechToTextEngine(
             return
         }
         synchronized(initLock) {
-            val encoderAsset = if (benchmarkFp32) ENC_FP32_ASSET else ENC_ASSET
-            val decoderAsset = if (benchmarkFp32) DEC_FP32_ASSET else DEC_ASSET
-            val joinerAsset = if (benchmarkFp32) JOI_FP32_ASSET else JOI_ASSET
-            val precision = if (benchmarkFp32) "fp32" else "int8"
+            val encoderAsset = if (benchmarkFp32) ENC_FP32_ASSET else ModelSet.voiceEncoder
+            val decoderAsset = if (benchmarkFp32) DEC_FP32_ASSET else ModelSet.voiceDecoder
+            val joinerAsset = if (benchmarkFp32) JOI_FP32_ASSET else ModelSet.voiceJoiner
             if (idToToken == null) {
                 idToToken = loadTokens()
             }
@@ -199,7 +199,11 @@ class LocalSpeechToTextEngine(
         } catch (_: Throwable) {
             -1L
         }
-        if (outFile.isFile && (expectedLen <= 0L || outFile.length() == expectedLen)) {
+        // Retrained weights have the same file size: copy again after an app update.
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        if (outFile.isFile && outFile.lastModified() >= installed &&
+            (expectedLen <= 0L || outFile.length() == expectedLen)
+        ) {
             return outFile
         }
         context.assets.open(assetPath).use { input ->

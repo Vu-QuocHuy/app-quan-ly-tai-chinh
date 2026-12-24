@@ -6,6 +6,7 @@ import '../../../core/monitoring/ai_telemetry.dart';
 AiLabTurn aiLabTurnFrom({
   required String messageId,
   required AiTelemetryEvent event,
+  int? tokens,
 }) {
   final AiLabRoute route;
   if (event.route == 'fallback') {
@@ -20,5 +21,6 @@ AiLabTurn aiLabTurnFrom({
     route: route,
     llmCalls: event.llmCalls,
     durationMs: event.durationMs ?? 0,
+    tokens: tokens,
   );
 }

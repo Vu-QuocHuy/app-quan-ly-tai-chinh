@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../chat/domain/chat_routing_rules.dart';
+import '../../demo/domain/demo_variant.dart';
 import '../../ingestion/domain/local_receipt_rule_parser.dart';
 import 'bench_files.dart';
 import 'device_bench_channel.dart';
@@ -19,9 +20,10 @@ class BenchProgress {
 }
 
 /// One OCR configuration: ONNX Runtime threads, recognizer file
-/// (`null` = the INT8 recognizer bundled in the APK) and how many text lines
-/// are recognized at once (`null` = the app's setting, one line per thread;
-/// `1` = the old path, one line after another on [threads] threads).
+/// (`null` = the recognizer bundled in the APK: INT8, or FP32 in the "Finmi
+/// Trước" demo app) and how many text lines are recognized at once (`null` =
+/// the app's setting: one line per thread, or `1` in "Trước tối ưu"; `1` = one
+/// line after another on [threads] threads).
 @immutable
 class OcrBenchConfig {
   const OcrBenchConfig({
@@ -34,10 +36,14 @@ class OcrBenchConfig {
   final File? recognizer;
   final int? recWorkers;
 
-  int get lineWorkers => recWorkers ?? threads;
+  /// Same rule as `ModelSet.kt`: the CSV must name what really ran.
+  @visibleForTesting
+  static bool beforeBuild = DemoVariant.current == DemoVariant.before;
+
+  int get lineWorkers => recWorkers ?? (beforeBuild ? 1 : threads);
 
   String get recognizerName => recognizer == null
-      ? 'viesvtr_int8_static (APK)'
+      ? '${beforeBuild ? 'viesvtr_fp32' : 'viesvtr_int8_static'} (APK)'
       : benchFileName(recognizer!);
 
   String get label =>
@@ -374,7 +380,7 @@ class DeviceBenchRunner {
         final reference = transcripts[name]?['text'] ?? '';
         final audioMs = response?.audioMs ?? 0;
         await session.appendRow('voice.csv', voiceBenchColumns, [
-          response?.modelName ?? 'silero_vad+zipformer_30m_vi_fp32',
+          response?.modelName ?? '',
           threads,
           name,
           1,

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finmi: trước và sau tối ưu</title>
+<style>
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; src: url(/font/400); }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 600; src: url(/font/600); }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 700; src: url(/font/700); }
+:root { --bg:#f6f7f4; --card:#fff; --ink:#1c211d; --soft:#5d665f; --line:#dfe3dc; --before:#6f7671; --after:#1b7d46; }
+* { box-sizing: border-box; }
+body { margin:0; padding:20px 28px 40px; background:var(--bg); color:var(--ink); font:16px/1.45 "Be Vietnam Pro", sans-serif; }
+header { display:flex; align-items:center; gap:16px; margin-bottom:16px; }
+h1 { font-size:22px; margin:0; flex:1; }
+button { font:inherit; font-size:14px; padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); cursor:pointer; }
+button:focus-visible, summary:focus-visible { outline:2px solid var(--after); outline-offset:2px; }
+#phone { color:var(--soft); font-size:14px; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px 20px; }
+.head { display:flex; align-items:baseline; gap:12px; border-bottom:4px solid var(--c); padding-bottom:6px; }
+.head h2 { margin:0; font-size:26px; color:var(--c); flex:1; }
+.live { font-size:14px; color:var(--soft); }
+.live.on { color:var(--c); font-weight:600; }
+.before { --c:var(--before); } .after { --c:var(--after); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 18px; min-width:0; }
+.card h3 { margin:0 0 4px; font-size:16px; font-weight:600; }
+.nums { display:flex; flex-wrap:wrap; align-items:flex-end; gap:4px 32px; }
+.num span { display:block; font-size:14px; color:var(--soft); }
+.num b { font-size:26px; line-height:1.25; font-variant-numeric:tabular-nums; }
+.num.big b { font-size:40px; color:var(--c); }
+.what { margin-top:6px; font-size:17px; overflow-wrap:anywhere; }
+.note { margin-top:4px; font-size:14px; color:var(--soft); }
+.empty { color:var(--soft); }
+.problem { color:#b3261e; font-weight:600; }
+svg { display:block; width:100%; height:110px; margin-top:6px; }
+svg text { font-size:12px; fill:var(--soft); }
+.warn { grid-column:1/-1; margin:0; font-size:15px; color:#7a4d00; }
+details { margin-top:22px; } summary { cursor:pointer; font-weight:600; font-size:17px; }
+table { border-collapse:collapse; width:100%; margin-top:10px; background:var(--card); }
+th,td { text-align:left; padding:7px 12px; border-bottom:1px solid var(--line); }
+td:nth-child(n+2), th:nth-child(n+2) { text-align:right; font-variant-numeric:tabular-nums; }
+tr.g th { padding-top:16px; } tr.g small { display:block; font-weight:400; color:var(--soft); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Finmi trên điện thoại: trước và sau tối ưu</h1>
+  <span id="phone" role="status"></span>
+  <button id="reset">Xóa kết quả</button>
+</header>
+<main class="cols" id="cols"></main>
+<details>
+  <summary>Kết quả đã đo trên nhiều mẫu</summary>
+  <table>
+    <thead><tr><th></th><th>Trước tối ưu</th><th>Sau tối ưu</th></tr></thead>
+    <tbody id="reference"></tbody>
+  </table>
+</details>
+<script>
+const NAMES = { before: 'Trước tối ưu', after: 'Sau tối ưu' };
+const PARTS = { ocr: 'Đọc hóa đơn', voice: 'Nhập bằng giọng nói', chat: 'Trợ lý trả lời' };
+const HINTS = {
+  ocr: 'Chụp hoặc chọn ảnh hóa đơn trong ứng dụng.',
+  voice: 'Bấm micro trong màn trợ lý rồi nói.',
+  chat: 'Gửi một câu hỏi cho trợ lý.',
+};
+const REFERENCE = [
+  ['Giọng nói trên POCO C40', '2.500 câu, ngày 20–21/12/2026', [
+    ['Dung lượng mô hình', '101,5 MB', '30,0 MB'],
+    ['Mức RAM tiêu thụ trung bình', '549 MB', '251 MB'],
+    ['Mức RAM tiêu thụ tối đa', '576 MB', '350 MB'],
+    ['Thời gian mỗi câu', '929 ms', '746 ms'],
+    ['Tỷ lệ nhận đúng từ', '94,86%', '94,88%']]],
+  ['Giọng nói trên Redmi Note 11', '30 câu, ngày 23/12/2026. Bản sau tối ưu đo hai lượt rồi lấy trung bình', [
+    ['Mức RAM tiêu thụ trung bình', '368 MB', '199 MB'],
+    ['Mức RAM tiêu thụ tối đa', '382 MB', '247 MB'],
+    ['Thời gian mỗi câu', '382 ms', '396 ms']]],
+  ['Mô hình đọc chữ trên hóa đơn', '1.501 dòng chữ của bộ UIT-MLReceipts, đo trên máy tính', [
+    ['Dung lượng mô hình', '30,7 MB', '8,0 MB'],
+    ['Tỷ lệ đọc sai ký tự', '3,95%', '4,41%']]],
+  ['Đọc hóa đơn trên Redmi Note 11', '30 hóa đơn, ngày 23/12/2026', [
+    ['Thời gian đọc (trung vị)', '7,16 s', '3,70 s'],
+    ['95% hóa đơn đọc xong trong', '14,66 s', '7,52 s'],
+    ['Đọc đúng tổng tiền', '30/30', '30/30'],
+    ['Mức RAM tiêu thụ tối đa', '434 MB', '458 MB']]],
+  ['Trợ lý trên Redmi Note 11', '100 câu hỏi, ngày 18/12/2026', [
+    ['Số lần gọi AI', '223', '49'],
+    ['Lượng token đã dùng', '100%', '19,1%'],
+    ['95% câu hỏi trả lời xong trong', '17,1 s', '10,9 s']]],
+];
+
+const vn = (n, d = 0) => n.toLocaleString('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const time = ms => ms < 1000 ? `${ms} ms` : `${vn(ms / 1000, 2)} s`;
+const mb = kb => kb == null ? 'không đo được' : `${vn(kb / 1024)} MB`;
+// Everything from the phone goes in as text, never as HTML.
+function el(tag, cls, ...kids) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  node.append(...kids.filter(k => k != null));
+  return node;
+}
+const num = (label, value, big) => el('div', big ? 'num big' : 'num', el('span', '', label), el('b', '', value));
+const last = events => events[events.length - 1];
+const size = (app, part) => {
+  const files = (app.models?.files || []).filter(f => f.part === part);
+  return files.length ? `${vn(files.reduce((s, f) => s + f.bytes, 0) / 1e6, 1)} MB` : null;
+};
+
+function partCard(app, v, part) {
+  const e = last(app.events[part]);
+  const card = el('section', `card ${v}`, el('h3', '', PARTS[part]));
+  const bytes = size(app, part);
+  if (!e) {
+    card.append(el('div', 'empty', HINTS[part]));
+    if (bytes) card.append(el('div', 'note', `Dung lượng mô hình: ${bytes}`));
+    return card;
+  }
+  const nums = el('div', 'nums', num('Thời gian', time(e.wallMs), true));
+  if (part === 'chat') {
+    nums.append(num('Số lần gọi AI', `${e.calls}`));
+    if (e.tokens != null) nums.append(num('Lượng token', vn(e.tokens)));
+  } else {
+    nums.append(num('Mức RAM tiêu thụ tối đa', mb(e.peakRamKb)));
+    if (bytes) nums.append(num('Dung lượng mô hình', bytes));
+  }
+  card.append(nums);
+  const what = {
+    voice: () => e.text ? `"${e.text}"` : 'Chưa nghe rõ câu nói',
+    ocr: () => [e.seller, e.total > 0 ? `Tổng tiền ${vn(e.total)} đ` : 'Không thấy tổng tiền'].filter(Boolean).join(', '),
+    chat: () => ({ local: 'Trả lời ngay trên máy', cloud: 'Đã gửi câu hỏi lên AI', fallback: 'Trả lời khi không có mạng' })[e.route],
+  }[part]();
+  card.append(el('div', 'what', what));
+  if (e.first) card.append(el('div', 'note', 'Lần đầu sau khi mở ứng dụng, tính cả thời gian mở mô hình.'));
+  const old = app.events[part].slice(-5, -1).map(x => time(x.wallMs) + (x.first ? ' (lần đầu)' : '')).reverse();
+  if (old.length) card.append(el('div', 'note', `Các lần trước: ${old.join('; ')}`));
+  return card;
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+function shape(tag, attrs, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, x] of Object.entries(attrs)) node.setAttribute(k, x);
+  if (text) node.textContent = text;
+  return node;
+}
+function ramCard(app, v, top) {
+  const card = el('section', `card ${v}`, el('h3', '', 'Mức RAM đang dùng'));
+  const points = app.ram;
+  if (!points.length) {
+    card.append(el('div', 'empty', 'Mở ứng dụng này trên điện thoại để bắt đầu.'));
+    return card;
+  }
+  card.append(el('div', 'nums', num(app.live ? 'Hiện tại' : 'Lúc rời ứng dụng', mb(last(points)[1]), true),
+    num('Cao nhất trong biểu đồ', mb(Math.max(...points.map(p => p[1]))))));
+  const W = 600, H = 110, end = last(points)[0], span = 120;
+  const seen = points.filter(p => end - p[0] <= span);
+  const x = t => W - (end - t) / span * W, y = kb => H - 18 - kb / top * (H - 34);
+  const svg = shape('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Mức RAM trong 2 phút, ${NAMES[v]}` });
+  svg.append(shape('line', { x1: 0, x2: W, y1: y(0), y2: y(0), stroke: 'var(--line)' }),
+    shape('line', { x1: 0, x2: W, y1: y(top), y2: y(top), stroke: 'var(--line)' }),
+    shape('text', { x: 0, y: y(top) - 4 }, mb(top)),
+    shape('text', { x: 0, y: H - 3 }, '2 phút trước'),
+    shape('text', { x: W, y: H - 3, 'text-anchor': 'end' }, app.live ? 'bây giờ' : 'lúc rời ứng dụng'),
+    shape('polyline', { points: seen.map(p => `${x(p[0])},${y(p[1])}`).join(' '), fill: 'none', stroke: 'var(--c)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }),
+    shape('circle', { cx: x(end) - 4, cy: y(last(points)[1]), r: 4, fill: 'var(--c)' }));
+  for (const p of seen) {
+    const hit = shape('rect', { x: x(p[0]) - W / span / 2, y: 0, width: W / span, height: H, fill: 'transparent' });
+    hit.append(shape('title', {}, `${mb(p[1])}, ${new Date(p[0] * 1000).toLocaleTimeString('vi-VN')}`));
+    svg.append(hit);
+  }
+  card.append(svg);
+  return card;
+}
+
+function warnings(apps) {
+  const list = [];
+  for (const part of ['ocr', 'voice']) {
+    const [a, b] = ['before', 'after'].map(v => last(apps[v].events[part]));
+    if (!a || !b) continue;
+    const key = e => (e.usedBefore || []).filter(p => p !== 'chat').join();
+    if (key(a) !== key(b)) list.push(`${PARTS[part]}: hai ứng dụng chưa làm cùng thứ tự thao tác nên chưa so được mức RAM. Đóng hẳn cả hai rồi làm lại theo cùng thứ tự.`);
+    if (a.first !== b.first) list.push(`${PARTS[part]}: một bên là lần đầu mở mô hình nên chưa so được thời gian. Làm thêm một lần nữa.`);
+  }
+  return list;
+}
+
+let shown = '';
+async function refresh() {
+  const phone = document.getElementById('phone');
+  let state;
+  try { state = await (await fetch('/state')).json(); }
+  catch { phone.textContent = 'Trang đã mất kết nối, hãy chạy lại monitor.py'; return; }
+  phone.textContent = {
+    ready: 'Đã kết nối điện thoại', missing: 'Chưa thấy điện thoại, kiểm tra cáp USB',
+    unauthorized: 'Hãy cho phép gỡ lỗi USB trên điện thoại', no_adb: 'Laptop chưa có adb',
+  }[state.phone];
+  const apps = state.apps, order = ['before', 'after'];
+  const key = JSON.stringify(order.map(v => [apps[v].live, apps[v].ram, apps[v].events, apps[v].problem]));
+  if (key === shown) return;
+  shown = key;
+  const peak = Math.max(...order.flatMap(v => apps[v].ram.map(p => p[1])), 1);
+  const top = Math.ceil(peak / 1024 / 100) * 100 * 1024;  // both charts share one scale
+  const nodes = order.map(v => el('div', `head ${v}`, el('h2', '', NAMES[v]),
+    el('span', apps[v].live ? 'live on' : 'live', apps[v].live ? '● Đang mở' : 'Không mở')));
+  for (const v of order) if (apps[v].problem) nodes.push(el('p', 'warn problem', apps[v].problem));
+  nodes.push(...order.map(v => ramCard(apps[v], v, top)));
+  for (const part of Object.keys(PARTS)) nodes.push(...order.map(v => partCard(apps[v], v, part)));
+  nodes.push(...warnings(apps).map(t => el('p', 'warn', t)));
+  document.getElementById('cols').replaceChildren(...nodes);
+}
+
+document.getElementById('reset').onclick = async () => {
+  if (!confirm('Xóa hết kết quả đang hiện trên trang?')) return;
+  await fetch('/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  refresh();
+};
+for (const [title, source, rows] of REFERENCE) {
+  const head = el('th', '', title, el('small', '', source));
+  head.colSpan = 3;
+  const body = document.getElementById('reference');
+  body.append(el('tr', 'g', head));
+  for (const [m, a, b] of rows) body.append(el('tr', '', el('td', '', m), el('td', '', a), el('td', '', b)));
+}
+(async function loop() { await refresh(); setTimeout(loop, 700); })();
+</script>
+</body>
+</html>

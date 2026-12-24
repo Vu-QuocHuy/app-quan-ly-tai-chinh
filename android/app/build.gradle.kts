@@ -58,6 +58,13 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Finmi"
+        // "" = the normal app; "before" / "after" = the two demo apps.
+        buildConfigField("String", "DEMO_VARIANT", "\"\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     flavorDimensions += "environment"
@@ -78,6 +85,23 @@ android {
         }
         create("production") {
             dimension = "environment"
+        }
+        // Demo pair (tool/demo/build_two_apps.ps1). `demoBefore` runs the FP32
+        // models from src/demoBefore/assets, `demoAfter` the INT8 ones
+        // with the V5C speech engine.
+        create("demoBefore") {
+            dimension = "environment"
+            applicationIdSuffix = ".demo.before"
+            versionNameSuffix = "-truoc"
+            manifestPlaceholders["appLabel"] = "Trước tối ưu"
+            buildConfigField("String", "DEMO_VARIANT", "\"before\"")
+        }
+        create("demoAfter") {
+            dimension = "environment"
+            applicationIdSuffix = ".demo.after"
+            versionNameSuffix = "-sau"
+            manifestPlaceholders["appLabel"] = "Sau tối ưu"
+            buildConfigField("String", "DEMO_VARIANT", "\"after\"")
         }
     }
 
@@ -119,6 +143,32 @@ android {
                 null
             }
         }
+    }
+}
+
+// Demo phones are arm64 and only that Dart code is built: drop the other ABIs.
+androidComponents {
+    onVariants { variant ->
+        if (variant.flavorName in listOf("demoBefore", "demoAfter")) {
+            variant.packaging.jniLibs.excludes.addAll(
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**",
+            )
+        }
+    }
+}
+
+// The "before" app never loads the INT8 recognizers: leave them out, so the two
+// APK sizes compare like with like.
+androidComponents {
+    onVariants(selector().withFlavor("environment" to "demoBefore")) { variant ->
+        variant.androidResources.ignoreAssetsPatterns.addAll(
+            "!viesvtr_int8_static.onnx",
+            "!zipformer_encoder_int8.onnx",
+            "!zipformer_decoder_int8.onnx",
+            "!zipformer_joiner_int8.onnx",
+        )
     }
 }
 

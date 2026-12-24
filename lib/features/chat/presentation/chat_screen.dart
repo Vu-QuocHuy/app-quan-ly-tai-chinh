@@ -867,6 +867,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// AI Lab (debug): remember how the last assistant message was served.
   void _recordAiLabTurn() {
     if (!AiLabConfig.tooling) return;
+    final tokens = AiLabStore.instance.takeTurnTokens();
     final event = AiTelemetry.instance.events
         .where((item) => item.event == 'chat_turn')
         .lastOrNull;
@@ -881,7 +882,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (event == null || reply == null) return;
     AiLabStore.instance.recordTurn(
-      aiLabTurnFrom(messageId: reply.id, event: event),
+      aiLabTurnFrom(messageId: reply.id, event: event, tokens: tokens),
     );
   }
 

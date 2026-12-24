@@ -122,8 +122,12 @@ class MainActivity : FlutterActivity() {
                 sttExecutor.execute {
                     try {
                         val fast = packageName.endsWith(".dev.voicebench")
-                        val engine = localSttEngine ?: LocalSpeechToTextEngine(applicationContext,
-                            reuseDecoderTensor = fast, optimized = fast, smallThreads = if (fast) 1 else 2).also {
+                        val engine = localSttEngine ?: (if (fast) {
+                            LocalSpeechToTextEngine(applicationContext,
+                                reuseDecoderTensor = true, optimized = true, smallThreads = 1)
+                        } else {
+                            ModelSet.speechEngine(applicationContext)
+                        }).also {
                             localSttEngine = it
                         }
                         if (call.method != "transcribeWav") check(fast)

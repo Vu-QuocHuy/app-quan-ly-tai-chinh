@@ -11,10 +11,10 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projectDir = Split-Path -Parent $scriptDir
 
 Write-Host "`n[1/3] Dang khoi dong B0 - GOC (Port 8080)..." -ForegroundColor White
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$projectDir'; flutter run -d web-server --web-port=8080 --web-hostname=localhost --dart-define=APP_ENV=dev --dart-define=AI_FLAG_PROFILE=b0 --dart-define=AI_LAB=true --dart-define-from-file=config/supabase.local.json"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$projectDir'; flutter run -d web-server --web-port=8080 --web-hostname=localhost --dart-define=APP_ENV=dev --dart-define=AI_FLAG_PROFILE=b0 --dart-define=DEMO_VARIANT=before --dart-define=AI_LAB=true --dart-define-from-file=config/supabase.local.json"
 
 Write-Host "[2/3] Dang khoi dong B1 - TOI UU (Port 8081)..." -ForegroundColor White
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$projectDir'; flutter run -d web-server --web-port=8081 --web-hostname=localhost --dart-define=APP_ENV=dev --dart-define=AI_FLAG_PROFILE=b1 --dart-define=AI_LAB=true --dart-define-from-file=config/supabase.local.json"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$projectDir'; flutter run -d web-server --web-port=8081 --web-hostname=localhost --dart-define=APP_ENV=dev --dart-define=AI_FLAG_PROFILE=b1 --dart-define=DEMO_VARIANT=after --dart-define=AI_LAB=true --dart-define-from-file=config/supabase.local.json"
 
 $controllerDir = Join-Path $projectDir "tool\demo\controller"
 Write-Host "[3/3] Dang khoi dong trang dieu khien (Port 8090)..." -ForegroundColor White

@@ -32,6 +32,9 @@ class _FakeBackend implements DeviceBenchBackend {
   };
 
   @override
+  Future<Map<Object?, Object?>> modelInfo() async => const {};
+
+  @override
   Future<DeviceSample> sample() async => const DeviceSample(
     rssKb: 300000,
     peakRssKb: 350000,
@@ -226,6 +229,16 @@ void main() {
       },
     );
 
+    test('App "Trước tối ưu": CSV ghi đúng FP32, từng dòng', () async {
+      OcrBenchConfig.beforeBuild = true;
+      addTearDown(() => OcrBenchConfig.beforeBuild = false);
+      await runner().runOcr(const [OcrBenchConfig(threads: 4)]).drain<void>();
+      final row = _csv(session.file('ocr.csv')).first;
+      expect(row['config'], 'viesvtr_fp32 (APK), 4 luồng, từng dòng');
+      expect(row['recognizer'], 'viesvtr_fp32 (APK)');
+      expect(row['rec_workers'], '1');
+    });
+
     test('OCR: khởi động không ghi, mỗi cấu hình một dòng mỗi ảnh', () async {
       final configs = [
         const OcrBenchConfig(threads: 1),
@@ -284,6 +297,8 @@ void main() {
       final rows = _csv(session.file('voice.csv'));
       expect(rows, hasLength(2));
       expect(rows.first['threads'], '4');
+      expect(rows.first.keys, voiceBenchColumns);
+      expect(rows.first['model'], isNotEmpty);
       expect(rows.first['rtf'], '0.2050');
       expect(rows.first['reference'], 'Tháng này tôi chi bao nhiêu?');
       expect(rows.first['route_hypothesis'], 'local');
