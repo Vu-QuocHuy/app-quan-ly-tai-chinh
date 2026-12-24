@@ -17,12 +17,14 @@ Báo cáo v3 còn **2 ô `{{...}}`** trong nội dung (B5, C5), tên thành viê
 
 ## 2. Có cần đo thêm không
 
+Lý do chi tiết, kèm khoảng tin cậy và hướng dẫn đo trên máy ảo Android 17: [CO_MAU_VA_DO_TIEP.md](CO_MAU_VA_DO_TIEP.md).
+
 | Phép đo | Cần không | Lý do |
 |---|---|---|
 | Chấm tay 30 câu suy luận và mơ hồ (C5) | **Bắt buộc** | Chấm tự động chỉ phủ 37 câu số liệu. Không có C5 thì không chứng minh được CH-2 không làm giảm chất lượng câu trả lời |
 | Đo chat lượt thứ hai | Nên làm nếu còn 1 ngày | Hiện mỗi cấu hình chỉ 1 lượt. Lượt thứ hai cho biết số có ổn định không. Mỗi tài khoản chỉ đủ hạn mức cho 1 lượt B0 mỗi ngày |
 | OCR trên 313 ảnh MC-OCR test bằng điện thoại | Không bắt buộc | Độ đúng đã đo trên máy tính với tập lớn; Redmi đo 30 ảnh cho độ trễ. Chỉ làm nếu thừa thời gian |
-| Máy ảo Android 16/17 (A4) | Không bắt buộc | Báo cáo ghi "không thử"; làm thì TV4 sửa lại dòng đó |
+| Máy ảo Android 17 (A4 và V1–V3) | Không bắt buộc, nên làm nếu có người có máy ảo | Chỉ dùng cho độ đúng và tương thích trang 16 KB, không dùng cho độ trễ. Chi tiết ở mục 5 của tài liệu cỡ mẫu |
 
 ## 3. Việc còn lại
 
