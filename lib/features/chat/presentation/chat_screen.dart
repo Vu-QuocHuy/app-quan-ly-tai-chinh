@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/config/feature_flags.dart';
 import '../../../core/monitoring/ai_lab_store.dart';
 import '../../../core/monitoring/ai_telemetry.dart';
+import '../../../core/network/function_error.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../income/data/income_repository.dart';
@@ -163,6 +164,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   String? _savingDraftMessageId;
   AssistantCommand? _pendingCommand;
   AssistantCommand? _duplicateCommand;
+  // C7: a write the user has not agreed to yet.
+  AssistantCommand? _confirmCommand;
   String? _commandAccount;
 
   @override
@@ -888,6 +891,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (_commandAccount != account) {
       _pendingCommand = null;
       _duplicateCommand = null;
+      _confirmCommand = null;
       ref.read(assistantActionsProvider(_chatSessionId)).reset();
       _commandAccount = account;
     }
@@ -948,6 +952,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final noPendingState =
         _pendingCommand == null &&
         _duplicateCommand == null &&
+        _confirmCommand == null &&
         _draftConversation == null;
     try {
       // H3: standard lookups are answered from local SQLite (0 LLM calls).
@@ -1023,12 +1028,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _sending = false;
       });
       _scrollToEnd();
-    } on Object {
+    } on Object catch (error) {
       if (!mounted) return;
       _turnRoute = ChatRoute.fallback;
       final reply = await _answerFallback(
         effectiveQuestion,
         draftRequest: draftRequest,
+        error: error,
       );
       if (!mounted) return;
       setState(() {
@@ -1109,12 +1115,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final en = context.tr.isEn;
     final actions = ref.read(assistantActionsProvider(_chatSessionId));
     final account = ref.read(authUserProvider).valueOrNull?.id;
-    final confirmed =
-        _duplicateCommand != null &&
+    final awaiting = _duplicateCommand ?? _confirmCommand;
+    final answer = question.trim();
+    if (awaiting != null &&
         RegExp(
-          r'^(đồng ý|xác nhận|vẫn lưu|ghi thêm|có|yes|confirm|save anyway|record another)[.! ]*$',
+          r'^(không|ko|hủy|huỷ|thôi|no|cancel)[.! ]*$',
           caseSensitive: false,
-        ).hasMatch(question.trim());
+          unicode: true,
+        ).hasMatch(answer)) {
+      _pendingCommand = null;
+      _duplicateCommand = null;
+      _confirmCommand = null;
+      _appendCommandReply(
+        en
+            ? 'Cancelled. This entry was not saved.'
+            : 'Đã hủy, khoản này chưa được lưu.',
+      );
+      return;
+    }
+    final confirmed =
+        awaiting != null &&
+        RegExp(
+          r'^(đồng ý|xác nhận|vẫn lưu|ghi thêm|lưu|có|yes|confirm|save|save anyway|record another)[.! ]*$',
+          caseSensitive: false,
+          unicode: true,
+        ).hasMatch(answer);
+    final duplicateConfirmed = confirmed && _duplicateCommand != null;
     var writeStarted = false;
     final canUseRuleBasedFallback =
         !context.tr.isEn &&
@@ -1128,7 +1154,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ];
       if (!confirmed && parsed == null) _turnLlmCalls++;
       var command = confirmed
-          ? _duplicateCommand!
+          ? awaiting
           : parsed ??
                 await ref
                     .read(assistantCommandClientProvider)
@@ -1142,6 +1168,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (mounted) {
           _pendingCommand = null;
           _duplicateCommand = null;
+          _confirmCommand = null;
           actions.reset();
           _appendCommandReply(
             en
@@ -1160,6 +1187,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         });
       }
       _duplicateCommand = null;
+      _confirmCommand = null;
       if (command.kind == 'cancel') {
         _pendingCommand = null;
         _appendCommandReply(
@@ -1192,11 +1220,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _appendCommandReply(missing);
         return;
       }
+      if (command.isWrite && !confirmed) {
+        _confirmCommand = command;
+        _appendCommandReply(AssistantActions.confirmPrompt(command, en));
+        return;
+      }
       writeStarted = true;
       final result = await actions.execute(
         command,
         english: en,
-        allowDuplicate: confirmed,
+        allowDuplicate: duplicateConfirmed,
       );
       if (!mounted) return;
       _duplicateCommand = result.confirmDuplicate ? command : null;
@@ -1209,12 +1242,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (widget.embedded) Navigator.of(context).pop();
         router.push(result.route!);
       }
-    } on Object {
+    } on Object catch (error) {
       if (!mounted) return;
+      if (!writeStarted && _isAiBudgetExceeded(error)) {
+        _appendCommandReply(_aiBudgetMessage(en));
+        return;
+      }
       if (!writeStarted && canUseRuleBasedFallback) {
         if (account != ref.read(authUserProvider).valueOrNull?.id) {
           _pendingCommand = null;
           _duplicateCommand = null;
+          _confirmCommand = null;
           actions.reset();
           _appendCommandReply('Tài khoản đã thay đổi. Hãy gửi lại yêu cầu.');
           return;
@@ -1236,8 +1274,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<ChatReply> _answerFallback(
     String question, {
     required bool draftRequest,
+    Object? error,
   }) async {
     AiTelemetry.instance.currentTurn?.markFallback();
+    if (error != null && _isAiBudgetExceeded(error)) {
+      return ChatReply(text: _aiBudgetMessage(context.tr.isEn));
+    }
     if (context.tr.isEn) {
       return const ChatReply(
         text:
@@ -1268,6 +1310,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : 'Mình đang mất kết nối với trợ lý AI nên chưa trả lời được câu này. Bạn thử lại sau nhé.',
     );
   }
+
+  // C7: the server's daily AI cost budget is spent; the app is not offline.
+  static bool _isAiBudgetExceeded(Object error) =>
+      functionErrorCode(error) == 'AI_COST_BUDGET_EXCEEDED';
+
+  static String _aiBudgetMessage(bool en) => en
+      ? 'You have used up today’s AI requests. Please try again tomorrow; features that do not need AI still work.'
+      : 'Bạn đã dùng hết lượt AI hôm nay. Hãy thử lại vào ngày mai; các tính năng không cần AI vẫn dùng bình thường.';
 
   Future<ChatReply> _answerWithLlm(String question) async {
     final client = ref.read(aiChatClientProvider);

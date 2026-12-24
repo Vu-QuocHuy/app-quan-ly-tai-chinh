@@ -22,6 +22,7 @@ class AssistantCommand {
     'income',
     'expense',
     'debt',
+    'debt_payment',
     'recurring_income',
     'recurring_expense',
     'group',
@@ -121,11 +122,15 @@ class AssistantCommand {
       '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
   String? clarification(bool en) {
-    if (kind == 'debt') {
+    if (kind == 'debt' || kind == 'debt_payment') {
       if (debtDirection == null) {
-        return en
-            ? 'Do you owe them, or do they owe you?'
-            : 'Bạn nợ người đó hay người đó nợ bạn?';
+        return kind == 'debt'
+            ? (en
+                  ? 'Do you owe them, or do they owe you?'
+                  : 'Bạn nợ người đó hay người đó nợ bạn?')
+            : (en
+                  ? 'Are you paying them back, or are they paying you back?'
+                  : 'Bạn trả nợ người đó hay người đó trả nợ bạn?');
       }
       if (personName == null) {
         return en ? 'Who is the debt with?' : 'Khoản nợ này với ai?';
@@ -154,7 +159,9 @@ class AssistantCommand {
             : 'Kỳ đầu tiên vào ngày nào? Hãy cho biết ngày, tháng và năm.';
       }
     }
-    if (isWrite && kind != 'group' && kind != 'debt' && description.isEmpty) {
+    if (isWrite &&
+        !{'group', 'debt', 'debt_payment'}.contains(kind) &&
+        description.isEmpty) {
       return en
           ? 'What is this transaction for?'
           : 'Khoản này dùng cho việc gì?';

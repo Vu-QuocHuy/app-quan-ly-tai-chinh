@@ -100,7 +100,7 @@ class AssistantActions {
       final date = command.date ?? DateTime(now.year, now.month, now.day);
       var id = editing ? _lastId! : const Uuid().v4();
       final amount = command.amountMinor ?? 0;
-      final money = MoneyFormatter.format(amount);
+      var note = '';
       final categoryKind = {'income', 'recurring_income'}.contains(command.kind)
           ? CategoryKind.income
           : CategoryKind.expense;
@@ -267,6 +267,70 @@ class AssistantActions {
           await repo.upsertDebt(entry);
           ref.invalidate(debtsListProvider);
           saved = entry.toJson().toString();
+        case 'debt_payment':
+          // C7: a repayment reduces an open debt; it never creates a new one.
+          if (editing) {
+            return AssistantActionResult(
+              say(
+                'Hãy sửa khoản trả nợ trong màn hình Nợ.',
+                'Please edit repayments on the Debts screen.',
+              ),
+            );
+          }
+          final repo = ref.read(debtRepositoryProvider);
+          final type = command.debtDirection == 'i_owe'
+              ? DebtType.iOwe
+              : DebtType.theyOwe;
+          final person = command.personName!;
+          final matches = (await repo.loadDebts())
+              .where(
+                (d) =>
+                    !d.isSettled &&
+                    d.type == type &&
+                    _personKey(d.personName) == _personKey(person),
+              )
+              .toList();
+          if (matches.length != 1) {
+            return AssistantActionResult(
+              matches.isEmpty
+                  ? say(
+                      'Không tìm thấy khoản nợ còn lại với $person. Hãy kiểm tra tên trong màn hình Nợ.',
+                      'No open debt with $person. Please check the name on the Debts screen.',
+                    )
+                  : say(
+                      'Có nhiều khoản nợ với $person. Hãy ghi trả nợ trong màn hình Nợ để chọn đúng khoản.',
+                      'There are several debts with $person. Please record the repayment on the Debts screen.',
+                    ),
+              needsInput: true,
+            );
+          }
+          final debt = matches.single;
+          if (amount > debt.remainingMinor) {
+            final left = MoneyFormatter.format(debt.remainingMinor);
+            return AssistantActionResult(
+              say(
+                'Số tiền trả lớn hơn số còn nợ với ${debt.personName} ($left). Bạn muốn ghi trả bao nhiêu?',
+                'That is more than the $left still owed with ${debt.personName}. How much was repaid?',
+              ),
+              needsInput: true,
+            );
+          }
+          // Reply with the name as saved ("Anh Minh"), not as typed.
+          command = AssistantCommand.fromJson({
+            ...command.toJson(),
+            'personName': debt.personName,
+          });
+          checkAccount();
+          await repo.recordPartialPayment(debt.id, amount);
+          ref.invalidate(debtsListProvider);
+          id = debt.id;
+          final remaining = debt.remainingMinor - amount;
+          note = remaining == 0
+              ? say(' Khoản nợ đã trả hết.', ' The debt is fully repaid.')
+              : say(
+                  ' Còn lại ${MoneyFormatter.format(remaining)}.',
+                  ' ${MoneyFormatter.format(remaining)} left.',
+                );
         case 'recurring_income':
         case 'recurring_expense':
           final repo = ref.read(planRepositoryProvider);
@@ -394,46 +458,80 @@ class AssistantActions {
       _lastId = id;
       _lastSnapshot = saved;
       _lastFingerprint = fingerprint;
-      final labels = {
-        'income': say('khoản thu', 'income'),
-        'expense': say('khoản chi', 'expense'),
-        'debt': command.debtDirection == 'i_owe'
-            ? say(
-                'bạn nợ ${command.personName}',
-                'you owe ${command.personName}',
-              )
-            : say(
-                '${command.personName} nợ bạn',
-                '${command.personName} owes you',
-              ),
-        'recurring_income': say(
-          'lịch thu định kỳ',
-          'recurring income schedule',
-        ),
-        'recurring_expense': say(
-          'lịch nhắc chi định kỳ',
-          'recurring bill reminder',
-        ),
-        'group': say('nhóm ${command.groupName}', 'group ${command.groupName}'),
-        'fund_deposit': say(
-          'thu quỹ ${command.groupName}',
-          'deposit to ${command.groupName}',
-        ),
-        'fund_expense': say(
-          'chi quỹ ${command.groupName}',
-          'expense from ${command.groupName}',
-        ),
-      };
       return AssistantActionResult(
         say(
-          'Đã ${editing ? 'sửa' : 'ghi'} ${labels[command.kind]}${command.kind == 'group' ? '' : ' · $money'}.',
-          '${editing ? 'Updated' : 'Saved'} ${labels[command.kind]}${command.kind == 'group' ? '' : ' · $money'}.',
+          'Đã ${editing ? 'sửa' : 'ghi'} ${describe(command, english)}.$note',
+          '${editing ? 'Updated' : 'Saved'} ${describe(command, english)}.$note',
         ),
       );
     } finally {
       _busy = false;
     }
   }
+
+  /// What a write does, e.g. "khoản chi · 45.000 ₫". Shared by the
+  /// confirmation question and the saved message.
+  static String describe(AssistantCommand command, bool english) {
+    String say(String vi, String en) => english ? en : vi;
+    final person = command.personName;
+    final group = command.groupName;
+    final iOwe = command.debtDirection == 'i_owe';
+    final label = switch (command.kind) {
+      'income' => say('khoản thu', 'income'),
+      'expense' => say('khoản chi', 'expense'),
+      'debt' =>
+        iOwe
+            ? say('bạn nợ $person', 'you owe $person')
+            : say('$person nợ bạn', '$person owes you'),
+      'debt_payment' =>
+        iOwe
+            ? say('bạn trả nợ $person', 'your repayment to $person')
+            : say('$person trả nợ bạn', 'repayment from $person'),
+      'recurring_income' => say(
+        'lịch thu định kỳ',
+        'recurring income schedule',
+      ),
+      'recurring_expense' => say(
+        'lịch nhắc chi định kỳ',
+        'recurring bill reminder',
+      ),
+      'group' => say('nhóm $group', 'group $group'),
+      'fund_deposit' => say('thu quỹ $group', 'deposit to $group'),
+      'fund_expense' => say('chi quỹ $group', 'expense from $group'),
+      _ => command.kind,
+    };
+    if (command.kind == 'group') return label;
+    return '$label · ${MoneyFormatter.format(command.amountMinor ?? 0)}';
+  }
+
+  /// C7: every chat write is shown back and saved only after the user agrees.
+  static String confirmPrompt(AssistantCommand command, bool english) {
+    final date = command.date;
+    final details = [
+      if (command.description.isNotEmpty) command.description,
+      if (date != null)
+        '${command.kind == 'debt' ? (english ? 'due ' : 'hạn ') : ''}'
+            '${date.day.toString().padLeft(2, '0')}/'
+            '${date.month.toString().padLeft(2, '0')}/${date.year}',
+    ].map((item) => ' · $item').join();
+    final what = '${describe(command, english)}$details';
+    final editing = command.operation == 'update_last';
+    if (english) {
+      final verb = editing
+          ? 'Update'
+          : (command.kind == 'group' ? 'Create' : 'Record');
+      return '$verb $what? Reply "yes" to save or "no" to cancel.';
+    }
+    final verb = editing ? 'Sửa' : (command.kind == 'group' ? 'Tạo' : 'Ghi');
+    return '$verb $what? Trả lời "có" để lưu hoặc "không" để hủy.';
+  }
+
+  // "anh Minh" and "Minh" are the same person; nothing fuzzier than that.
+  static String _personKey(String name) => name
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceFirst(RegExp(r'^(anh|chị|em|bạn|cô|chú|ông|bà) '), '');
 
   static List<ExpenseGroup> matchingGroups(
     List<ExpenseGroup> groups,

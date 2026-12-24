@@ -446,6 +446,134 @@ void main() {
     expect(result.text, contains('Several groups'));
     expect(groups.createdFunds, 0);
   });
+
+  group('debt_payment (C7)', () {
+    Future<void> seed() async {
+      final repo = container.read(debtRepositoryProvider);
+      for (final (id, name, type, amount) in [
+        ('minh', 'Anh Minh', DebtType.iOwe, 2000000),
+        ('lan', 'Chị Lan', DebtType.iOwe, 1200000),
+        ('hung', 'Bạn Hùng', DebtType.theyOwe, 800000),
+      ]) {
+        await repo.upsertDebt(
+          DebtRecord(
+            id: id,
+            personName: name,
+            type: type,
+            amountMinor: amount,
+            createdAt: DateTime(2026, 12, 1),
+          ),
+        );
+      }
+    }
+
+    AssistantCommand pay(String name, int amount, String direction) =>
+        AssistantCommand(
+          kind: 'debt_payment',
+          personName: name,
+          amountMinor: amount,
+          debtDirection: direction,
+        );
+
+    test('repays the matching debt instead of creating a new one', () async {
+      await seed();
+      final result = await actions.execute(
+        pay('anh Minh', 1000000, 'i_owe'),
+        english: false,
+      );
+      final debts = await container.read(debtRepositoryProvider).loadDebts();
+      expect(debts, hasLength(3));
+      final minh = debts.firstWhere((d) => d.id == 'minh');
+      expect(minh.paidAmountMinor, 1000000);
+      expect(minh.remainingMinor, 1000000);
+      expect(result.text, contains('Anh Minh'));
+      expect(result.text, contains('Còn lại 1.000.000'));
+    });
+
+    test(
+      'matches without the honorific and settles a full repayment',
+      () async {
+        await seed();
+        final result = await actions.execute(
+          pay('Hùng', 800000, 'they_owe'),
+          english: false,
+        );
+        final hung = (await container.read(debtRepositoryProvider).loadDebts())
+            .firstWhere((d) => d.id == 'hung');
+        expect(hung.isSettled, isTrue);
+        expect(result.text, contains('đã trả hết'));
+      },
+    );
+
+    test('no matching debt or overpayment writes nothing', () async {
+      await seed();
+      final before = jsonEncode(
+        (await container.read(debtRepositoryProvider).loadDebts())
+            .map((d) => d.toJson())
+            .toList(),
+      );
+      final missing = await actions.execute(
+        pay('Nam', 100000, 'i_owe'),
+        english: false,
+      );
+      expect(missing.text, contains('Không tìm thấy'));
+      expect(missing.needsInput, isTrue);
+      // Hùng owes me; "I repay Hùng" has the wrong direction.
+      final wrongDirection = await actions.execute(
+        pay('Hùng', 100000, 'i_owe'),
+        english: false,
+      );
+      expect(wrongDirection.text, contains('Không tìm thấy'));
+      final over = await actions.execute(
+        pay('Chị Lan', 1500000, 'i_owe'),
+        english: false,
+      );
+      expect(over.text, contains('1.200.000'));
+      expect(over.needsInput, isTrue);
+      final after = jsonEncode(
+        (await container.read(debtRepositoryProvider).loadDebts())
+            .map((d) => d.toJson())
+            .toList(),
+      );
+      expect(after, before);
+    });
+
+    test('asks for direction and person before paying', () {
+      expect(
+        const AssistantCommand(
+          kind: 'debt_payment',
+          personName: 'Minh',
+          amountMinor: 1000,
+        ).clarification(false),
+        isNotNull,
+      );
+      expect(
+        const AssistantCommand(
+          kind: 'debt_payment',
+          debtDirection: 'i_owe',
+          amountMinor: 1000,
+        ).clarification(false),
+        isNotNull,
+      );
+    });
+  });
+
+  test('confirmation prompt names the action, amount and details (C7)', () {
+    final prompt = AssistantActions.confirmPrompt(
+      AssistantCommand(
+        kind: 'expense',
+        amountMinor: 45000,
+        date: DateTime(2026, 12, 23),
+        description: 'ăn sáng',
+      ),
+      false,
+    );
+    expect(prompt, contains('Ghi khoản chi'));
+    expect(prompt, contains('45.000'));
+    expect(prompt, contains('ăn sáng'));
+    expect(prompt, contains('23/12/2026'));
+    expect(prompt, contains('"có"'));
+  });
 }
 
 class _Groups extends Fake implements ExpenseGroupService {
