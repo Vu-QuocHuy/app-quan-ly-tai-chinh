@@ -1,0 +1,17 @@
+{
+  "id": "tuananhnguyendinh/layout-mminilm-vi-receipt-kie",
+  "title": "layout-mminilm-vi-receipt-kie",
+  "code_file": "train_layout_kie.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "tuananhnguyendinh/receipt-kie-layout-data"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

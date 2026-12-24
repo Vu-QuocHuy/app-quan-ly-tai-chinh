@@ -1,0 +1,69 @@
+{
+  "deviceInfo": {
+    "manufacturer": "Xiaomi",
+    "model": "220333QPG",
+    "device": "frost",
+    "hardware": "jlq",
+    "isEmulator": false,
+    "socManufacturer": null,
+    "socModel": "jlq",
+    "androidRelease": "11",
+    "sdkInt": 30,
+    "incremental": "V13.0.20.0.RGFMIXM",
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "armeabi"
+    ],
+    "cpuCores": 8,
+    "totalRamMb": 3684,
+    "pageSizeBytes": 4096,
+    "packageName": "vn.hoadoninsight.hoadon_insight.dev.ocrbench",
+    "versionName": "1.0.3-dev"
+  },
+  "precision": "fp16",
+  "run": "full454_20261223",
+  "threads": 4,
+  "recWorkers": 4,
+  "limit": 454,
+  "totalImages": 454,
+  "processedCount": 454,
+  "errorCount": 0,
+  "initMs": 1846,
+  "totalWallMs": 6317677,
+  "modelSizesBytes": {
+    "det": -1,
+    "rec": 15395961,
+    "kie": 31859450
+  },
+  "memoryBase": {
+    "rssKb": 144008,
+    "peakRssKb": 144008,
+    "nativeHeapKb": 17217,
+    "batteryTempC": 36.3,
+    "batteryPct": 25,
+    "thermalStatus": 0,
+    "uptimeMs": 293490776,
+    "pssKb": 70432
+  },
+  "memoryLoaded": {
+    "rssKb": 271284,
+    "peakRssKb": 272472,
+    "nativeHeapKb": 159004,
+    "batteryTempC": 36.3,
+    "batteryPct": 25,
+    "thermalStatus": 0,
+    "uptimeMs": 293492766,
+    "pssKb": 193493
+  },
+  "memoryEnd": {
+    "rssKb": 638028,
+    "peakRssKb": 742764,
+    "nativeHeapKb": 1048266,
+    "batteryTempC": 36.2,
+    "batteryPct": 17,
+    "thermalStatus": 0,
+    "uptimeMs": 299810466,
+    "pssKb": 671466
+  }
+}

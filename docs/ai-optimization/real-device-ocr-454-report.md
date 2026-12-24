@@ -100,8 +100,29 @@
 
 ---
 
-## 5. Dữ Liệu Thô Để Đối Chiếu
+## 5. Phân Tích Các Ca Sai Còn Lại Của Bản `INT8` (27/396 Joint)
 
-- `artifacts/device_ocr_454/full454_20261223/{int8,fp16,fp32}/results.jsonl`
-- `artifacts/device_ocr_454/full454_20261223/{int8,fp16,fp32}/meta.json`
-- `artifacts/device_ocr_454/full454_20261223/eval_{int8,fp16,fp32}_{payable,original}.json`
+Trên toàn bộ 454 ảnh (chấm theo bộ nhãn tiền thực trả `labels454.jsonl`), bản `INT8` đạt **369/396 (`93.18%`)** đúng đồng thời cả 3 trường. **27 ca joint sai** (tổng hợp chi tiết từng ảnh tại `docs/ai-optimization/data/OCR_454_FINAL_ERRORS_INT8.csv`) phân thành 3 nhóm nguyên nhân chính:
+
+1. **Tổng tiền (`11/421` sai — `97.39%` đúng)**:
+   - **OCR đọc sai / mất chữ số (`5` ca)**: `000053` (`10,723 → 10,732`), `000123` (`54.100d → 54.1000`), `000136` (`.386,000` mất số `1` đầu của `1,386,000`), `mcocr_public_145014onrob` (`119,014 → 3,119,014`), `mcocr_public_145014pyikk` (`6,146,619 → 6,122,619`).
+   - **Chứng từ đặc biệt / không có nhãn tổng (`3` ca)**: `mcocr_public_145014glqgm` (tem cân ký chỉ có 1 mặt hàng), `mcocr_public_145014mvpzk` (báo cáo tổng kết ca nhiều bill, không có dòng tổng cuối), `mcocr_public_145014ncpxq` (lấy `90,000` thay vì `900,000`).
+   - **BHX làm tròn chưa bắt được qua nhánh `useKie` (`3` ca)**: `000033`, `000158`, `000209` (lấy số `Tổng tiền` chưa làm tròn thay vì `Thanh toán (Đã làm tròn)`, chênh `< 500đ`).
+2. **Ngày (`17/432` sai — `96.06%` đúng)**:
+   - **Không đọc được ngày (`9` ca)**: ảnh mờ/mất vùng ngày hoặc OCR méo nặng (`0000010`, `000078`, `000090`, `000123`, `000162`, `000188`, `hcsva`, `imncc`, `nwfmm`).
+   - **OCR nhầm chữ số ngày/tháng (`7` ca)**: `000012` (`03 → 08`), `000180` (`19 → 18`), `bqpcb` (`08 → 05`), `egqdh` (`08 → 04`), `emqom` (`16/08 → 18/03`), `udqjt` (`06 → 05`), `vdyar` (`05 → 06`).
+   - **2 liên trên cùng 1 ảnh (`1` ca)**: `zxdlo` (`10/04` vs `30/04`).
+3. **Cửa hàng (`14/442` sai lenient — `96.83%` đúng)**:
+   - **OCR sai chính tả tên/logo (`8` ca)**: `000018` (`ccncuns`), `000090` (`-CON NL PU24`), `000197` (`Trng Tâm Sách Ninh Diêm`), `000242` (`ALOIA CHÂU ĐỘC - TỪ SƠN`), `bqpcb` (`W6K VINMAR1`), `kbcho` (`Inomerce`), `000130` (`atrafoods`), `000092` / `000188` (dính thêm tên công ty phát hành phía trên).
+   - **Phiếu ngân hàng / logo tách chữ (`6` ca)**: `udqjt` (`Vietcombank` thay vì `VINMART`), `mvpzk` (`TỔNG KET GINO DỊCH`), `000145` (`TRÀ SỮA THAN TRE` thay vì logo `YAM`), `aqeur` / `jqtcw` (`Thanh Xuân` thay vì `Tiệm trà`).
+
+---
+
+## 6. Dữ Liệu Thô, Script & Đối Chiếu
+
+- **Dữ liệu đo thô trên máy thật (`Xiaomi 220333QPG`)**: `artifacts/device_ocr_454/full454_20261223/{int8,fp16,fp32}/{results.jsonl,meta.json}` và `eval_{int8,fp16,fp32}_{payable,original}.json`
+- **Bảng phân tích 27+ ca sai bản `INT8`**: `docs/ai-optimization/data/OCR_454_FINAL_ERRORS_INT8.csv`
+- **Script lượng tử hóa VieSVTR**: `tool/kaggle_viesvtr_quant/quantize_viesvtr.py`
+- **Script huấn luyện & tối ưu Layout-mMiniLM KIE**: `tool/kaggle_layout_kie/train_layout_kie.py`, `tool/kaggle_layout_kie/optimize_and_bench_int8.py`
+- *(Các file model `FP16`/`FP32` dùng để benchmark đã được chuyển khỏi `android/app/src/main/assets/` trước khi merge để không làm phình APK thường).*
+
