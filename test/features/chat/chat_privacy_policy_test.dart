@@ -60,4 +60,15 @@ void main() {
       );
     }
   });
+
+  test('an entry with an amount is never off-topic (PR #16 review)', () {
+    for (final text in [
+      'Chi 50k mua bài hát',
+      'Chi 50k nạp tiền sdt',
+      'Chi năm mươi nghìn mua bài hát',
+    ]) {
+      expect(ChatPrivacyPolicy.fixedReply(text, false), isNull, reason: text);
+    }
+    expect(ChatPrivacyPolicy.fixedReply('Kể chuyện cười đi', false), isNotNull);
+  });
 }

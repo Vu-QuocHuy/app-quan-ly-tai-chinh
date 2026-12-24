@@ -180,4 +180,14 @@ void main() {
     );
     expect(ChatRoutingRules.periodFor('Tháng 11 chi gì', now: now), 'current');
   });
+
+  test('spoken amounts count as amounts (PR #16 review)', () {
+    for (final text in [
+      'Chi hai mươi nghìn ăn sáng, còn bao nhiêu tiền',
+      'Tôi chi ba mươi lăm nghìn ăn sáng hôm nay không',
+    ]) {
+      expect(ChatRoutingRules.isReadOnlyQuestion(text), isFalse, reason: text);
+      expect(ChatRoutingRules.localIntent(text), isNull, reason: text);
+    }
+  });
 }

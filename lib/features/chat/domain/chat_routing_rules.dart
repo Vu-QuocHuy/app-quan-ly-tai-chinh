@@ -1,3 +1,4 @@
+import '../../ingestion/domain/quick_transaction_parser.dart';
 import 'chat_models.dart';
 
 /// Standard lookups that [LocalChatAssistant] (or the local debt reader) can
@@ -210,7 +211,9 @@ abstract final class ChatRoutingRules {
   /// yes/no ("…chưa?") and quotes no amount is a question unless it starts
   /// with an instruction.
   static bool isReadOnlyQuestion(String question) {
-    final padded = ' ${normalize(question)} ';
+    // Spoken amounts ("hai mươi nghìn") count as amounts too.
+    final padded =
+        ' ${normalize(QuickTransactionParser.expandAmounts(question))} ';
     if (padded.trim().isEmpty) return false;
     final imperative = _startsImperative(padded);
     if (!imperative && _adviceMarkers.any(padded.contains)) return true;
@@ -226,15 +229,16 @@ abstract final class ChatRoutingRules {
     if (_hasWriteMarker(padded)) return false;
     if (_amountPattern.hasMatch(padded)) return false;
     final endsAsQuestion =
-        question.trim().endsWith('?') ||
-        RegExp(r' (khong|chua|ha|a|nhi) $').hasMatch(padded);
+        question.trim().endsWith('?') || questionEnding.hasMatch(padded);
     return endsAsQuestion || _questionMarkers.any(padded.contains);
   }
 
   /// H3: the local intent for a standard lookup, or `null` when the question
   /// must go to the LLM. Vietnamese only — local answers are Vietnamese.
   static LocalChatIntent? localIntent(String question) {
-    final normalized = normalize(question);
+    final normalized = normalize(
+      QuickTransactionParser.expandAmounts(question),
+    );
     if (normalized.isEmpty || normalized.length > 160) return null;
     final padded = ' $normalized ';
 
@@ -402,6 +406,10 @@ abstract final class ChatRoutingRules {
   }
 
   /// Lower-case, diacritics removed, punctuation collapsed to single spaces.
+  /// Vietnamese question particle at the end of normalized, padded text:
+  /// "… có đắt không", "… nhiều à".
+  static final questionEnding = RegExp(r' (khong|chua|ha|a|nhi) $');
+
   static String normalize(String value) {
     final buffer = StringBuffer();
     for (final rune in value.toLowerCase().runes) {
