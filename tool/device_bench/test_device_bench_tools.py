@@ -126,6 +126,17 @@ class ThermalSummaryTest(unittest.TestCase):
 
 
 class VoiceSummaryTest(unittest.TestCase):
+    def test_models_are_not_mixed_and_mean_ram(self):
+        base = {"threads": "4", "cold_start": "false", "audio_ms": "1000", "total_ms": "100", "wall_ms": "100"}
+        rows = [
+            {**base, "model": "fp32", "rss_kb": "1024", "peak_rss_kb": "4096"},
+            {**base, "model": "fp32", "rss_kb": "3072", "peak_rss_kb": "4096"},
+            {**base, "model": "int8+v5c", "rss_kb": "1024", "peak_rss_kb": "2048"},
+        ]
+        before, after = sdb.summarize_voice(rows)
+        self.assertEqual((before["model"], before["mean_rss_mb"], before["peak_rss_mb"]), ("fp32", 2, 4))
+        self.assertEqual((after["model"], after["mean_rss_mb"], after["peak_rss_mb"]), ("int8+v5c", 1, 2))
+
     def test_wer_rtf_amount_and_route(self):
         rows = [
             {"threads": "4", "cold_start": "false", "audio_ms": "2000", "total_ms": "400", "wall_ms": "450",
@@ -138,6 +149,7 @@ class VoiceSummaryTest(unittest.TestCase):
         [row] = sdb.summarize_voice(rows)
         self.assertAlmostEqual(row["rtf"], 0.2)
         self.assertEqual(row["wall_p50"], 550)
+        self.assertIsNone(row["mean_rss_mb"])
         self.assertEqual(row["amount_match"]["k"], 1)
         self.assertEqual(row["route_expected"]["k"], 2)
         # Câu gốc được đọc số thành chữ trước khi chấm: "35k" = "ba mươi lăm nghìn".

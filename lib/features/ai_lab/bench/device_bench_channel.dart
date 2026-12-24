@@ -77,6 +77,9 @@ abstract interface class DeviceBenchBackend {
 
   Future<Map<String, Object?>> deviceInfo();
 
+  /// Demo variant and recognizer files (names, sizes) of this APK.
+  Future<Map<Object?, Object?>> modelInfo();
+
   Future<DeviceSample> sample();
 
   /// Resets the peak-RSS counter; `false` when the kernel refused.
@@ -114,6 +117,11 @@ class MethodChannelDeviceBench implements DeviceBenchBackend {
         '${entry.key}': entry.value,
     };
   }
+
+  @override
+  Future<Map<Object?, Object?>> modelInfo() async =>
+      await _channel.invokeMethod<Map<Object?, Object?>>('modelInfo') ??
+      const {};
 
   @override
   Future<DeviceSample> sample() async {

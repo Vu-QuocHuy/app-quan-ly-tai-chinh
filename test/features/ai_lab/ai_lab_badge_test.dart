@@ -16,14 +16,14 @@ void main() {
     test('local 0 lượt 40 ms', () {
       expect(
         aiLabBadgeText(_turn(AiLabRoute.local)),
-        '⚡ TRÊN MÁY · 0 lượt · 40 ms',
+        'Trả lời ngay trên máy, 40 ms',
       );
     });
 
     test('cloud 1 lượt 2100 ms -> "2,1 s"', () {
       expect(
         aiLabBadgeText(_turn(AiLabRoute.cloud, llmCalls: 1, durationMs: 2100)),
-        '☁ ĐÁM MÂY · 1 lượt · 2,1 s',
+        'Gọi AI 1 lần, 2,1 s',
       );
     });
 
@@ -39,7 +39,10 @@ void main() {
     });
 
     test('chat fallback badge is labeled offline', () {
-      expect(aiLabBadgeText(_turn(AiLabRoute.fallback)), '↪ NGOẠI TUYẾN');
+      expect(
+        aiLabBadgeText(_turn(AiLabRoute.fallback)),
+        'Trả lời khi không có mạng',
+      );
     });
   });
 
@@ -56,7 +59,7 @@ void main() {
     testWidgets('AiLab bật và có turn -> hiện huy hiệu', (tester) async {
       AiLabStore.instance.recordTurn(_turn(AiLabRoute.local));
       await tester.pumpWidget(host(enabled: true));
-      expect(find.text('⚡ TRÊN MÁY · 0 lượt · 40 ms'), findsOneWidget);
+      expect(find.text('Trả lời ngay trên máy, 40 ms'), findsOneWidget);
     });
 
     testWidgets('AiLab tắt -> widget không vẽ gì', (tester) async {

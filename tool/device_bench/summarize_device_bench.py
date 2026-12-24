@@ -417,6 +417,7 @@ def summarize_voice(rows: list[dict]) -> list[dict]:
             "amount_match": _rate(num_ok, num_n),
             "route_same_as_reference": _rate(route_ok, route_n),
             "route_expected": _rate(expected_ok, expected_n),
+            "mean_rss_mb": (sum(m) / len(m) / 1024) if (m := [v for r in ok if (v := _num(r.get("rss_kb")))]) else None,
             "peak_rss_mb": (max(p) / 1024) if (p := [v for r in items if (v := _num(r.get("peak_rss_kb")))]) else None,
         })
     return out
@@ -472,7 +473,7 @@ def to_markdown(summary: dict) -> str:
             f"SoC {device.get('socModel', '–')}, Android {device.get('androidRelease', '–')} "
             f"(API {device.get('sdkInt', '–')}), {device.get('cpuCores', '–')} nhân, "
             f"RAM {fmt((device.get('totalRamMb') or 0) / 1024, 1)} GB. "
-            f"Bản build: {manifest.get('buildMode', '–')}, phiên {manifest.get('session', '–')}."
+            f"App: {device.get('packageName', '–')}. Bản build: {manifest.get('buildMode', '–')}, phiên {manifest.get('session', '–')}."
         )
         out.append("")
         if is_emulator(manifest):
@@ -510,13 +511,13 @@ def to_markdown(summary: dict) -> str:
         out.append("WER/CER chấm sau khi đọc số trong câu gốc thành chữ (35k -> ba mươi lăm nghìn); "
                    "cột \"chưa đọc số\" là so nguyên văn. Khớp số tiền chỉ xét số từ 1.000, bỏ ngày tháng.")
         out.append("")
-        out.append("| Mô hình | Luồng encoder | Đoạn | Lỗi | Xử lý p50 | Xử lý p95 | Toàn lệnh p50 | Toàn lệnh p95 | RTF | WER % | CER % | WER % chưa đọc số | Khớp số tiền | Tuyến giống câu gốc | Tuyến đúng kỳ vọng | RAM đỉnh (MB) |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        out.append("| Mô hình | Luồng encoder | Đoạn | Lỗi | Xử lý p50 | Xử lý p95 | Toàn lệnh p50 | Toàn lệnh p95 | RTF | WER % | CER % | WER % chưa đọc số | Khớp số tiền | Tuyến giống câu gốc | Tuyến đúng kỳ vọng | RAM trung bình (MB) | RAM đỉnh (MB) |")
+        out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for r in summary["voice"]:
             out.append(
                 f"| {r['model']} | {r['threads']} | {r['clips']} | {r['errors']} | {fmt(r['total_p50'])} | {fmt(r['total_p95'])} "
                 f"| {fmt(r['wall_p50'])} | {fmt(r['wall_p95'])} | {fmt(r['rtf'], 3)} | {fmt(r['wer_pct'], 1)} | {fmt(r['cer_pct'], 1)} | {fmt(r['wer_raw_pct'], 1)} | {fmt_rate(r['amount_match'])} "
-                f"| {fmt_rate(r['route_same_as_reference'])} | {fmt_rate(r['route_expected'])} | {fmt(r['peak_rss_mb'])} |"
+                f"| {fmt_rate(r['route_same_as_reference'])} | {fmt_rate(r['route_expected'])} | {fmt(r['mean_rss_mb'])} | {fmt(r['peak_rss_mb'])} |"
             )
         out.append("")
     for name, chat in summary["chat"].items():

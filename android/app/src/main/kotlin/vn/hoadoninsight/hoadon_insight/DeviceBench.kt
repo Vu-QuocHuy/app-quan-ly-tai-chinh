@@ -41,31 +41,12 @@ class DeviceBench(private val context: Context) {
     private val benchDir: File?
         get() = context.getExternalFilesDir(null)?.let { File(it, "bench") }
 
-    private fun prepareBenchDir(): File? {
-        val root = benchDir ?: return null
-        val models = File(root, "models")
-        val target = File(models, "viesvtr_fp32_app_bench.onnx")
-        if (target.isFile) return root
-        if (!models.isDirectory && !models.mkdirs()) {
-            throw IllegalStateException("Không tạo được thư mục mô hình đo")
-        }
-        val pending = File(models, "${target.name}.tmp")
-        pending.delete()
-        context.assets.open("bench_models/ocr/viesvtr_fp32.onnx").use { input ->
-            pending.outputStream().use { output -> input.copyTo(output) }
-        }
-        if (!pending.renameTo(target)) {
-            pending.delete()
-            throw IllegalStateException("Không chép được mô hình OCR FP32")
-        }
-        return root
-    }
-
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, "hoadoninsight/device_bench").setMethodCallHandler { call, result ->
             when (call.method) {
-                "benchDir" -> runOnExecutor(result) { prepareBenchDir()?.absolutePath }
+                "benchDir" -> result.success(benchDir?.absolutePath)
                 "deviceInfo" -> result.success(deviceInfo())
+                "modelInfo" -> runOnExecutor(result) { modelInfo() }
                 "sample" -> result.success(sample())
                 "resetPeak" -> result.success(resetPeakRss())
                 "ocr" -> runOnExecutor(result) { ocr(call) }
@@ -106,7 +87,7 @@ class DeviceBench(private val context: Context) {
         val recPath = call.argument<String>("recModel")
         val recFile = recPath?.let { benchFile(it) }
         // Lines recognized at once (1 = one line after another); default = the app's setting.
-        val recWorkers = (call.argument<Int>("recWorkers") ?: threads).coerceIn(1, 8)
+        val recWorkers = (call.argument<Int>("recWorkers") ?: ModelSet.recWorkers(threads)).coerceIn(1, 8)
         val key = "$threads|$recWorkers|${recFile?.path ?: "bundled"}"
         // The first call of a new engine also loads the ONNX sessions.
         val coldStart = ocrKey != key
@@ -152,7 +133,7 @@ class DeviceBench(private val context: Context) {
         val coldStart = sttKey != threads
         if (coldStart) {
             sttEngine?.close()
-            sttEngine = LocalSpeechToTextEngine(context, threads, benchmarkFp32 = true)
+            sttEngine = ModelSet.speechEngine(context, threads)
             sttKey = threads
         }
         val started = SystemClock.elapsedRealtimeNanos()
@@ -179,6 +160,22 @@ class DeviceBench(private val context: Context) {
         sttEngine = null
         sttKey = null
     }
+
+    /** What this APK runs: demo variant, recognizer files with sizes, APK size. */
+    private fun modelInfo(): Map<String, Any?> = mapOf(
+        "variant" to ModelSet.variant,
+        "precision" to ModelSet.precision,
+        "recWorkers" to ModelSet.recWorkers(4),
+        "voiceV5c" to ModelSet.voiceV5c,
+        "apkBytes" to File(context.applicationInfo.sourceDir).length(),
+        "files" to ModelSet.files.map {
+            mapOf(
+                "part" to it.part,
+                "name" to it.asset.substringAfterLast('/'),
+                "bytes" to ModelSet.sizeOf(context, it.asset),
+            )
+        },
+    )
 
     internal fun deviceInfo(): Map<String, Any?> {
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

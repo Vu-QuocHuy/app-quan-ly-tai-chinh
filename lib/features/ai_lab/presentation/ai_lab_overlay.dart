@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../core/config/ai_flag_overrides.dart';
 import '../../../core/monitoring/ai_lab_store.dart';
+import '../../demo/domain/demo_variant.dart';
+import '../../demo/presentation/demo_shell.dart';
 import '../ai_lab_config.dart';
 import 'ai_lab_banner.dart';
 import 'ai_lab_control_panel.dart';
@@ -36,6 +39,11 @@ class AiLabOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!(enabled ?? AiLabConfig.enabled)) return child;
+    final demo = DemoVariant.current;
+    if (demo != null && !DemoVariant.tools) {
+      // Demo apps look like the normal app; their numbers go to the laptop.
+      return kIsWeb ? DemoShell(variant: demo, child: child) : child;
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -62,19 +70,22 @@ class AiLabOverlay extends StatelessWidget {
             child: _AiLabPanel(),
           ),
         ),
-        ValueListenableBuilder<bool>(
-          valueListenable: AiLabOcrDemo.visible,
-          builder: (context, visible, _) => visible
-              ? Positioned.fill(
-                  child: AiLabOcrDemoScreen(
-                    onClose: () => AiLabOcrDemo.visible.value = false,
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
+        const _OcrDemoLayer(),
       ],
     );
   }
+}
+
+class _OcrDemoLayer extends StatelessWidget {
+  const _OcrDemoLayer();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: AiLabOcrDemo.visible,
+    builder: (context, visible, _) => visible
+        ? AiLabOcrDemoScreen(onClose: () => AiLabOcrDemo.visible.value = false)
+        : const SizedBox.shrink(),
+  );
 }
 
 class _AiLabPanel extends StatefulWidget {

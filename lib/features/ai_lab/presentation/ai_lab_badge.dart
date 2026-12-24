@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../core/monitoring/ai_lab_store.dart';
+import '../../demo/application/demo_monitor.dart';
+import 'ai_lab_counters.dart' show formatVnd;
 import '../ai_lab_config.dart';
 
 /// Thời lượng cho huy hiệu: `40 ms` dưới 1 giây, ngược lại `2,1 s`.
@@ -12,15 +14,17 @@ String aiLabDurationText(int durationMs) {
 
 /// Nhãn huy hiệu dưới bong bóng trợ lý (hàm thuần, test không cần widget).
 String aiLabBadgeText(AiLabTurn turn) {
+  final tokens = turn.tokens == null
+      ? ''
+      : ', ${formatVnd(turn.tokens!)} token';
   switch (turn.route) {
     case AiLabRoute.local:
-      return '⚡ TRÊN MÁY · ${turn.llmCalls} lượt · '
-          '${aiLabDurationText(turn.durationMs)}';
+      return 'Trả lời ngay trên máy, ${aiLabDurationText(turn.durationMs)}';
     case AiLabRoute.cloud:
-      return '☁ ĐÁM MÂY · ${turn.llmCalls} lượt · '
-          '${aiLabDurationText(turn.durationMs)}';
+      return 'Gọi AI ${turn.llmCalls} lần, '
+          '${aiLabDurationText(turn.durationMs)}$tokens';
     case AiLabRoute.fallback:
-      return '↪ NGOẠI TUYẾN';
+      return 'Trả lời khi không có mạng';
   }
 }
 
@@ -36,7 +40,9 @@ class AiLabBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!(enabled ?? AiLabConfig.enabled)) return const SizedBox.shrink();
+    // The demo apps on the phone show these numbers on the laptop instead.
+    final byDefault = AiLabConfig.enabled && DemoMonitor.instance == null;
+    if (!(enabled ?? byDefault)) return const SizedBox.shrink();
     final store = AiLabStore.instance;
     return ListenableBuilder(
       listenable: store,

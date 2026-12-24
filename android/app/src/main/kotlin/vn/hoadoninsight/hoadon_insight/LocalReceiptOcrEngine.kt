@@ -69,14 +69,14 @@ class LocalReceiptOcrEngine(
      * A line keeps its own width, so the text is identical either way: a
      * recognizer run on one short line cannot use 4 threads well, 4 lines can.
      */
-    private val recWorkers: Int = threads,
+    private val recWorkers: Int = ModelSet.recWorkers(threads),
     private val kieModelFile: File? = null,
 ) {
 
     companion object {
         private const val DET_ASSET = "ocr/ppocrv6_tiny_det.onnx"
-        private const val REC_ASSET = "ocr/viesvtr_int8_static.onnx"
-        private const val MODEL_NAME = "ppocrv6_tiny_det+viesvtr_int8_static+layout_kie_int8"
+        private val REC_ASSET = ModelSet.ocrRecognizer
+        private val MODEL_NAME = "ppocrv6_tiny_det+${ModelSet.baseName(REC_ASSET)}+layout_kie_int8"
 
         // Exact 229-character VietOCR/VieSVTR vocab (index 0 = CTC blank, 1..229 = chars)
         private const val VOCAB =
@@ -141,7 +141,7 @@ class LocalReceiptOcrEngine(
                 detSession = env.createSession(detFile.absolutePath, opts)
             }
             if (recSession == null) {
-                val recFile = recModelFile ?: copyAssetToCache(REC_ASSET, "viesvtr_int8_static.onnx")
+                val recFile = recModelFile ?: copyAssetToCache(REC_ASSET, REC_ASSET.substringAfterLast('/'))
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(if (parallelRec) 1 else threads)

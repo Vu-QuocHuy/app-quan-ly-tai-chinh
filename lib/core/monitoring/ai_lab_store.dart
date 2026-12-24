@@ -93,12 +93,16 @@ final class AiLabTurn {
     required this.route,
     required this.llmCalls,
     required this.durationMs,
+    this.tokens,
   });
 
   final String messageId;
   final AiLabRoute route;
   final int llmCalls;
   final int durationMs;
+
+  /// Tokens of the turn's chat calls; `null` when the server reported none.
+  final int? tokens;
 }
 
 @immutable
@@ -159,6 +163,22 @@ class AiLabStore extends ChangeNotifier {
   AiLabTotals _totals = const AiLabTotals();
   String? _lastServerFlagSet;
 
+  /// Actions sent while answering one chat turn.
+  static const _chatActions = {
+    'chat',
+    'assistant_command',
+    'draft_transaction',
+  };
+  int? _turnTokens;
+
+  /// Tokens of the chat calls made since the last turn ended, and starts
+  /// counting the next turn.
+  int? takeTurnTokens() {
+    final tokens = _turnTokens;
+    _turnTokens = null;
+    return tokens;
+  }
+
   AiLabTotals get totals => _totals;
 
   /// Latest chat turns (at most [recentTurnsLimit]), oldest first.
@@ -200,6 +220,10 @@ class AiLabStore extends ChangeNotifier {
     }
     final serverFlagSet = call.serverFlagSet;
     if (serverFlagSet != null) _lastServerFlagSet = serverFlagSet;
+    final tokens = call.totalTokens;
+    if (tokens != null && _chatActions.contains(call.action)) {
+      _turnTokens = (_turnTokens ?? 0) + tokens;
+    }
     final cost = costModel?.costUsd(call);
     _totals = _totals.copyWith(
       llmCalls: _totals.llmCalls + call.llmCalls,
@@ -230,6 +254,7 @@ class AiLabStore extends ChangeNotifier {
     _turns.clear();
     _calls.clear();
     _totals = const AiLabTotals();
+    _turnTokens = null;
     _lastServerFlagSet = null;
     notifyListeners();
   }

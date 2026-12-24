@@ -14,6 +14,7 @@ import 'core/monitoring/ai_lab_store.dart';
 import 'core/monitoring/app_error_reporter.dart';
 import 'core/security/supabase_bootstrap.dart';
 import 'features/ai_lab/ai_lab_config.dart';
+import 'features/demo/application/demo_monitor.dart';
 import 'features/notifications/data/budget_notification_service.dart';
 
 Future<void> main() {
@@ -53,7 +54,13 @@ Future<void> _bootstrap() async {
       await loadAiLabPricing(rootBundle),
     );
   }
-  runApp(const ProviderScope(child: HoaDonInsightApp()));
+  final monitor = DemoMonitor.instance?..start();
+  runApp(
+    ProviderScope(
+      overrides: [if (monitor != null) ...demoMonitorOverrides(monitor)],
+      child: const HoaDonInsightApp(),
+    ),
+  );
   if (launchPayload != null) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _handleNotificationTap(launchPayload);

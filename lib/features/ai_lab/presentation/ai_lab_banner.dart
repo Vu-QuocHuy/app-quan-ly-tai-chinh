@@ -76,8 +76,8 @@ class AiLabBanner extends StatelessWidget {
                 ),
                 AiFlagProfileKind.server => ('SERVER', AiLabBannerColors.grey),
               };
-        final onColor = ThemeData.estimateBrightnessForColor(color) ==
-                Brightness.dark
+        final onColor =
+            ThemeData.estimateBrightnessForColor(color) == Brightness.dark
             ? Colors.white
             : Colors.black87;
         final theme = Theme.of(context).textTheme;

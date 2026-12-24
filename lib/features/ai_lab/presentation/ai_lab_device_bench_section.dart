@@ -212,7 +212,7 @@ class _AiLabDeviceBenchSectionState
                       // pays for it, so its gain is not overstated.
                       (runner) => runner.runOcr(const [
                         OcrBenchConfig(threads: 4, recWorkers: 1),
-                        OcrBenchConfig(threads: 4),
+                        OcrBenchConfig(threads: 4, recWorkers: 4),
                       ]),
                     ),
               child: const Text('OCR từng dòng/song song'),
