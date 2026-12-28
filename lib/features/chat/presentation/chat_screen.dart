@@ -166,6 +166,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   AssistantCommand? _duplicateCommand;
   // C7: a write the user has not agreed to yet.
   AssistantCommand? _confirmCommand;
+  String? _confirmationMessageId;
   String? _commandAccount;
 
   @override
@@ -366,9 +367,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final draft = _draftCards[message.id];
         return _MessageBubble(
           message: message,
-          accessory: draft == null ? null : _buildDraftCard(message.id, draft),
+          accessory: draft == null
+              ? _confirmationButtons(message.id)
+              : _buildDraftCard(message.id, draft),
         );
       },
+    );
+  }
+
+  Widget? _confirmationButtons(String messageId) {
+    final command = _duplicateCommand ?? _confirmCommand;
+    if (messageId != _confirmationMessageId ||
+        command == null ||
+        (command.kind != 'income' && command.kind != 'expense') ||
+        _sending ||
+        _recording ||
+        _startingRecording ||
+        _transcribing ||
+        _cancellingVoice) {
+      return null;
+    }
+    final en = context.tr.isEn;
+    final duplicate = _duplicateCommand != null;
+    return Wrap(
+      spacing: 8,
+      children: [
+        TextButton(
+          onPressed: () => _send(en ? 'No' : 'Không', keepInput: true),
+          child: Text(en ? 'Cancel' : 'Hủy'),
+        ),
+        FilledButton.icon(
+          onPressed: () => _send(en ? 'Yes' : 'Có', keepInput: true),
+          icon: const Icon(Icons.check),
+          label: Text(
+            duplicate
+                ? (en ? 'Save anyway' : 'Vẫn lưu')
+                : (en ? 'Confirm save' : 'Xác nhận lưu'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -824,7 +861,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  Future<void> _send(String value) async {
+  Future<void> _send(String value, {bool keepInput = false}) async {
     final question = value.trim();
     if (question.isEmpty ||
         _sending ||
@@ -838,7 +875,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // local offload (M7) and end-to-end latency (M9).
     final turn = AiTelemetry.instance.beginTurn('chat');
     try {
-      await _sendTurn(question);
+      await _sendTurn(question, keepInput: keepInput);
     } finally {
       turn.end();
       _recordAiLabTurn();
@@ -886,7 +923,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  Future<void> _sendTurn(String question) async {
+  Future<void> _sendTurn(String question, {required bool keepInput}) async {
     final effectiveQuestion = _enToViPromptMap[question] ?? question;
     final account = ref.read(authUserProvider).valueOrNull?.id;
     if (_commandAccount != account) {
@@ -915,7 +952,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       createdAt: DateTime.now(),
     );
     setState(() {
-      _inputController.clear();
+      if (!keepInput) _inputController.clear();
       _messages = [..._messages, userMessage];
       _sending = true;
       _connectionNote = null;
@@ -1224,6 +1261,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (command.isWrite && !confirmed) {
         _confirmCommand = command;
         _appendCommandReply(AssistantActions.confirmPrompt(command, en));
+        _confirmationMessageId = _messages.last.id;
         return;
       }
       writeStarted = true;
@@ -1238,6 +1276,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ? command
           : null;
       _appendCommandReply(result.text);
+      if (result.confirmDuplicate) _confirmationMessageId = _messages.last.id;
       if (result.route != null) {
         final router = GoRouter.of(context);
         if (widget.embedded) Navigator.of(context).pop();

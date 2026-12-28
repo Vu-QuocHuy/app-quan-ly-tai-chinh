@@ -34,7 +34,6 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
   final _formKey = GlobalKey<FormState>();
   final _validationSummaryFocusNode = FocusNode();
   late final TextEditingController _sellerController;
-  late final TextEditingController _addressController;
   late final TextEditingController _subtotalController;
   late final TextEditingController _taxController;
   late final TextEditingController _discountController;
@@ -70,7 +69,6 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     super.initState();
     final invoice = widget.invoice;
     _sellerController = TextEditingController(text: invoice.sellerName);
-    _addressController = TextEditingController(text: invoice.sellerAddress);
     _subtotalController = TextEditingController(
       text: MoneyInputFormatter.format(invoice.subtotalMinor.toString()),
     );
@@ -110,7 +108,6 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
       controller.removeListener(_recomputeDirty);
     }
     _sellerController.dispose();
-    _addressController.dispose();
     _subtotalController.dispose();
     _taxController.dispose();
     _discountController.dispose();
@@ -262,27 +259,6 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                               : null,
                         ),
                       ),
-                      if (!_isManualSource) ...[
-                        const SizedBox(height: 10),
-                        FinmiTextField(
-                          key: const Key('seller-address-field'),
-                          controller: _addressController,
-                          decoration: _withLowConfidenceWarning(
-                            context,
-                            const InputDecoration(
-                              labelText: 'Địa chỉ người bán',
-                              prefixIcon: Icon(Icons.place_outlined),
-                            ),
-                            lowConfidence: lowConfidence.contains(
-                              'sellerAddress',
-                            ),
-                          ),
-                          minLines: 1,
-                          maxLines: 3,
-                          textInputAction: TextInputAction.next,
-                          textCapitalization: TextCapitalization.sentences,
-                        ),
-                      ],
                       const SizedBox(height: 10),
                       _buildDateField(
                         lowConfidence:
@@ -516,7 +492,6 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
   /// Mọi controller đang được theo dõi, để gắn/gỡ listener ở một chỗ.
   Iterable<TextEditingController> get _watchedControllers sync* {
     yield _sellerController;
-    yield _addressController;
     yield _subtotalController;
     yield _taxController;
     yield _discountController;
@@ -553,7 +528,6 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     String norm(String? value) => value ?? '';
 
     if (_sellerController.text != norm(invoice.sellerName)) return true;
-    if (_addressController.text != norm(invoice.sellerAddress)) return true;
     if (_subtotalController.text.replaceAll('.', '') !=
         invoice.subtotalMinor.toString()) {
       return true;
@@ -665,10 +639,6 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
         .toList(growable: false);
     final updated = widget.invoice.copyWith(
       sellerName: sellerName,
-      sellerAddress: _addressController.text.trim().isEmpty
-          ? null
-          : _addressController.text.trim(),
-      clearSellerAddress: _addressController.text.trim().isEmpty,
       issuedAt: _isManualSource
           ? (_issuedAt ?? widget.invoice.createdAt)
           : _issuedAt,

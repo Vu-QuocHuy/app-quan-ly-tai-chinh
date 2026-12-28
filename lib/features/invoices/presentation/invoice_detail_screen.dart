@@ -170,23 +170,6 @@ class _InvoiceDetail extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
-                if (invoice.sellerAddress case final address?
-                    when address.trim().isNotEmpty) ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.place_outlined, size: 18),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          address,
-                          key: const Key('invoice-detail-address'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
                 if (invoice.invoiceSymbol != null)
                   Text('Ký hiệu hóa đơn: ${invoice.invoiceSymbol}'),
                 if (invoice.issuedAt != null || category != null) ...[

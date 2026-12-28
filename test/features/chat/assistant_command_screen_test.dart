@@ -255,7 +255,17 @@ void main() {
         );
         await tester.pumpAndSettle();
         await send(tester, 'Chi 45k ăn sáng');
-        await send(tester, 'có');
+        expect(find.text("Xác nhận lưu"), findsOneWidget);
+        if (optimized) {
+          await tester.tap(find.text("Hủy"));
+          await tester.pumpAndSettle();
+          expect(find.text("Xác nhận lưu"), findsNothing);
+          expect(find.textContaining("Đã hủy"), findsOneWidget);
+          await send(tester, "Chi 45k ăn sáng");
+        }
+        await tester.tap(find.text("Xác nhận lưu"));
+        await tester.pumpAndSettle();
+        expect(find.text("Xác nhận lưu"), findsNothing);
 
         final saved = await tester.runAsync(
           () => scoped.read(invoiceRepositoryProvider).fetchInvoicePage(),

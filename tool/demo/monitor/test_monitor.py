@@ -44,6 +44,18 @@ class BoardTest(unittest.TestCase):
         self.board.reset()
         self.assertEqual(self.board.apps["before"]["events"]["voice"], [])
 
+    def test_trace_numbers_survive_eviction_and_restart(self):
+        for i in range(monitor.KEEP + 1):
+            self.board.report(report(events=[{"id": i, "part": "ocr", "wallMs": i}]))
+        board = monitor.Board(self.path)
+        board.report(report(events=[{"id": "v", "part": "voice"}]))
+        events = board.apps["before"]["events"]
+        self.assertEqual([e["number"] for e in events["ocr"]], list(range(2, monitor.KEEP + 2)))
+        self.assertEqual(events["voice"][0]["number"], 1)
+        board.reset()
+        board.report(report(events=[{"id": "new", "part": "ocr"}]))
+        self.assertEqual(board.apps["before"]["events"]["ocr"][0]["number"], 1)
+
     def test_http(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), monitor.handler(self.board))
         threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -721,7 +721,7 @@ void main() {
         ),
       );
 
-  testWidgets('shows, edits and saves the seller address', (tester) async {
+  testWidgets('hides but preserves the seller address', (tester) async {
     final repository = _RecordingInvoiceRepository();
     await tester.pumpWidget(
       app(ocrInvoice(address: '12 Lê Lợi, Quận 1'), repository),
@@ -729,27 +729,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final field = find.byKey(const Key('seller-address-field'));
-    expect(field, findsOneWidget);
-    expect(find.text('12 Lê Lợi, Quận 1'), findsOneWidget);
+    expect(field, findsNothing);
+    expect(find.text('12 Lê Lợi, Quận 1'), findsNothing);
 
-    await tester.enterText(field, '34 Nguyễn Huệ, Quận 1');
     await tester.ensureVisible(find.byKey(const Key('confirm-invoice-button')));
     await tester.tap(find.byKey(const Key('confirm-invoice-button')));
     await tester.pumpAndSettle();
-    expect(repository.savedInvoice?.sellerAddress, '34 Nguyễn Huệ, Quận 1');
-  });
-
-  testWidgets('clearing the address saves null', (tester) async {
-    final repository = _RecordingInvoiceRepository();
-    await tester.pumpWidget(
-      app(ocrInvoice(address: '12 Lê Lợi, Quận 1'), repository),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('seller-address-field')), '  ');
-    await tester.tap(find.byKey(const Key('confirm-invoice-button')));
-    await tester.pumpAndSettle();
-    expect(repository.savedInvoice?.sellerAddress, isNull);
+    expect(repository.savedInvoice?.sellerAddress, '12 Lê Lợi, Quận 1');
   });
 
   testWidgets('a scanned invoice without lines has no line-items block', (
@@ -819,8 +805,7 @@ void main() {
 
       final seller = find.widgetWithText(TextFormField, 'Tên người bán *');
       await tester.enterText(seller, 'Quán Mới');
-      // Rời ô tên bằng cách chuyển focus sang ô địa chỉ.
-      await tester.tap(find.byKey(const Key('seller-address-field')));
+      FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
 
       final chip = find.byKey(const Key('category-suggestion-chip'));

@@ -58,12 +58,12 @@ Widget _app(InvoiceEntity invoice) => ProviderScope(
 );
 
 void main() {
-  testWidgets('shows the seller address when present', (tester) async {
+  testWidgets('hides the seller address when present', (tester) async {
     await tester.pumpWidget(_app(_invoice(address: '12 Lê Lợi, Quận 1')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('invoice-detail-address')), findsOneWidget);
-    expect(find.text('12 Lê Lợi, Quận 1'), findsOneWidget);
+    expect(find.byKey(const Key('invoice-detail-address')), findsNothing);
+    expect(find.text('12 Lê Lợi, Quận 1'), findsNothing);
   });
 
   testWidgets('hides the address row for invoices without one', (tester) async {

@@ -78,7 +78,8 @@ class Board:
             for event in events:
                 known = app["events"][event["part"]]
                 if all(e["id"] != event["id"] for e in known):  # a lost reply makes the phone resend
-                    known.append(event)
+                    number = known[-1].get("number", len(known)) + 1 if known else 1
+                    known.append({**event, "number": number})
                     del known[:-KEEP]
                     new = True
             if new:
