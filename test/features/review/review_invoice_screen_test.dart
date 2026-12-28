@@ -59,8 +59,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Thuế suất'), findsNothing);
-    expect(find.widgetWithText(TextFormField, 'Thuế'), findsOneWidget);
-    expect(find.widgetWithText(TextFormField, 'Giảm giá'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Thuế'), findsNothing);
+    expect(find.widgetWithText(TextFormField, 'Giảm giá'), findsNothing);
   });
 
   testWidgets(
@@ -181,7 +181,7 @@ void main() {
     final flagged = decorationOf('Tổng thanh toán *');
     expect(flagged.helperStyle?.color, AppFinanceColors.light.budgetWarn.color);
     expect(flagged.enabledBorder, isNotNull);
-    expect(decorationOf('Thuế').helperStyle, isNull);
+    expect(find.widgetWithText(TextFormField, 'Thuế'), findsNothing);
   });
 
   testWidgets('rejects fractional đồng in OCR review', (tester) async {
@@ -240,8 +240,9 @@ void main() {
       id: 'unknown-category-draft',
       sellerName: 'Cửa hàng',
       currencyCode: 'VND',
-      subtotalMinor: 100000,
+      subtotalMinor: 105000,
       taxMinor: 0,
+      discountMinor: 5000,
       totalMinor: 100000,
       sourceType: InvoiceSourceType.imageOcr,
       status: InvoiceStatus.needsReview,
@@ -306,8 +307,7 @@ void main() {
     expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
 
     final discountField = find.widgetWithText(TextFormField, 'Giảm giá');
-    await tester.ensureVisible(discountField);
-    await tester.enterText(discountField, '5000');
+    expect(discountField, findsNothing);
     await tester.tap(find.byKey(const Key('confirm-invoice-button')));
     await tester.pumpAndSettle();
 
@@ -732,10 +732,16 @@ void main() {
     expect(field, findsNothing);
     expect(find.text('12 Lê Lợi, Quận 1'), findsNothing);
 
+    expect(find.widgetWithText(TextFormField, 'Trước thuế'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Tổng thanh toán *'),
+      '125000',
+    );
     await tester.ensureVisible(find.byKey(const Key('confirm-invoice-button')));
     await tester.tap(find.byKey(const Key('confirm-invoice-button')));
     await tester.pumpAndSettle();
     expect(repository.savedInvoice?.sellerAddress, '12 Lê Lợi, Quận 1');
+    expect(repository.savedInvoice?.subtotalMinor, 125000);
   });
 
   testWidgets('a scanned invoice without lines has no line-items block', (
@@ -815,7 +821,7 @@ void main() {
       expect(find.text('Khác'), findsOneWidget);
 
       await tester.ensureVisible(chip);
-    await tester.tap(chip);
+      await tester.tap(chip);
       await tester.pumpAndSettle();
       expect(chip, findsNothing);
 

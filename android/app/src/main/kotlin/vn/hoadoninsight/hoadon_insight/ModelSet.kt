@@ -21,11 +21,8 @@ object ModelSet {
     val voiceDecoder = "voice/zipformer_decoder_$suffix.onnx"
     val voiceJoiner = "voice/zipformer_joiner_$suffix.onnx"
 
-    /**
-     * V5C: no ONNX Runtime CPU arena, reused buffers, faster Fbank. Only the
-     * "Sau tối ưu" demo app runs it until the team makes it the default.
-     */
-    val voiceV5c = variant == "after"
+    // Keep the baseline demo on V1 for comparison.
+    val voiceV5c = BuildConfig.FLAVOR == "production" || variant == "after"
 
     fun speechEngine(context: Context, encoderThreads: Int = 4) = LocalSpeechToTextEngine(
         context,

@@ -61,6 +61,9 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
       widget.invoice.discountMinor == 0 &&
       widget.invoice.subtotalMinor == widget.invoice.totalMinor;
 
+  bool get _isImageOcr =>
+      widget.invoice.sourceType == InvoiceSourceType.imageOcr;
+
   bool get _isManualSource =>
       widget.invoice.sourceType == InvoiceSourceType.manual;
 
@@ -128,6 +131,12 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
         .where((item) => item.confidence < 0.75)
         .map((item) => item.fieldName)
         .toSet();
+    final totalField = _MoneyField(
+      controller: _totalController,
+      label: 'Tổng thanh toán *',
+      requiredPositive: true,
+      lowConfidence: lowConfidence.contains('totalMinor'),
+    );
     return PopScope(
       // Form này là nơi người dùng sửa kết quả OCR — mất nó là mất công sức
       // thật. Trước đây vuốt back là mất trắng, không hỏi gì.
@@ -273,34 +282,33 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 12),
-                      _fieldPair(
-                        minFieldWidth: 148,
-                        first: _MoneyField(
-                          controller: _subtotalController,
-                          label: 'Trước thuế',
-                        ),
-                        second: _MoneyField(
-                          controller: _discountController,
-                          label: 'Giảm giá',
-                          lowConfidence: lowConfidence.contains(
-                            'discountMinor',
+                      if (_isImageOcr)
+                        totalField
+                      else ...[
+                        _fieldPair(
+                          minFieldWidth: 148,
+                          first: _MoneyField(
+                            controller: _subtotalController,
+                            label: 'Trước thuế',
+                          ),
+                          second: _MoneyField(
+                            controller: _discountController,
+                            label: 'Giảm giá',
+                            lowConfidence: lowConfidence.contains(
+                              'discountMinor',
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      _fieldPair(
-                        minFieldWidth: 148,
-                        first: _MoneyField(
-                          controller: _taxController,
-                          label: 'Thuế',
+                        const SizedBox(height: 10),
+                        _fieldPair(
+                          minFieldWidth: 148,
+                          first: _MoneyField(
+                            controller: _taxController,
+                            label: 'Thuế',
+                          ),
+                          second: totalField,
                         ),
-                        second: _MoneyField(
-                          controller: _totalController,
-                          label: 'Tổng thanh toán *',
-                          requiredPositive: true,
-                          lowConfidence: lowConfidence.contains('totalMinor'),
-                        ),
-                      ),
+                      ],
                       const SizedBox(height: 20),
                       Text(
                         'Phân loại',
@@ -620,7 +628,15 @@ class _ReviewInvoiceScreenState extends ConsumerState<ReviewInvoiceScreen> {
     }
     final now = DateTime.now();
     final total = MoneyFormatter.tryParse(_totalController.text) ?? 0;
-    final subtotal = _isManualExpense
+    // Scanned receipts use the total as subtotal unless older data has a breakdown.
+    final invoice = widget.invoice;
+    final subtotal =
+        _isManualExpense ||
+            (_isImageOcr &&
+                invoice.taxMinor == 0 &&
+                invoice.discountMinor == 0 &&
+                (invoice.subtotalMinor == 0 ||
+                    invoice.subtotalMinor == invoice.totalMinor))
         ? total
         : MoneyFormatter.tryParse(_subtotalController.text) ?? 0;
     final tax = _isManualExpense
