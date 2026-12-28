@@ -56,6 +56,27 @@
 
 > **Giải thích chỉ số RAM trên Android 3.7 GB**: Khi `FP32` giữ tới `912.5 MB` `NativeHeap` (hoặc `FP16` tới `1,024 MB`), nhân Linux trên máy RAM thấp tự nén các trang nhớ ít dùng sang `zRAM`/swap nên `End RSS` nhìn thấp (`482.9 MB`), trong khi `Loaded PSS` và `NativeHeap` phản ánh đúng mức chiếm dụng thực tế (`INT8` tiết kiệm **`109 MB` PSS** và **`228.7 MB` NativeHeap** ngay lúc nạp model so với `FP32`).
 
+### 2.4. Đối chứng KT2 trên cùng 454 ảnh (`INT8`): Tuần tự (`1 dòng × 4 luồng`) vs Song song (`4 dòng × 1 luồng`)
+
+Để loại bỏ hoàn toàn sự phụ thuộc vào tập mẫu nhỏ (`30` ảnh trên Redmi Note 11) và thống nhất toàn bộ đánh giá OCR trên cùng một thiết bị (`Xiaomi 220333QPG` — POCO C40) và cùng tập **454 ảnh**, nhóm chạy thêm lượt đối chứng **`kt2_seq_454_20261228`** với đúng cấu hình `INT8` và `threads = 4`, chỉ đổi `recWorkers = 1` (đọc tuần tự từng dòng) so với `recWorkers = 4` (đọc song song 4 dòng, lượt `full454_20261223/int8`):
+
+| Chỉ số (POCO C40, 454 ảnh, INT8, 4 luồng) | Tuần tự (`recWorkers = 1`) | Song song (`recWorkers = 4`) | Thay đổi (Song song vs Tuần tự) |
+|---|---:|---:|---:|
+| **Số ảnh hoàn tất / Lỗi** | `454/454` (`0` lỗi) | `454/454` (`0` lỗi) | — |
+| **Detection `detMs` (`mean / p50 / p95`)** *(mốc CPU)* | `1,120 / 923 / 1,890 ms` | `1,119 / 921 / 1,880 ms` | `-0.2%` (`1.00×`, CPU ổn định) |
+| **Recognition `recMs` (`mean / p50 / p95`)** | `6,617 / 5,731 / 13,099 ms` | **`4,677 / 3,876 / 9,977 ms`** | **`-32.4%` (`1.48×` p50)** / `-23.8%` p95 |
+| **KIE 2D `kieMs` (`mean / p50 / p95`)** | `161 / 141 / 333 ms` | `172 / 156 / 344 ms` | `+10.6%` p50 |
+| **Tổng OCR+KIE `totalMs` (`mean / p50 / p95`)** | `7,899 / 6,753 / 15,090 ms` | **`5,968 / 4,906 / 12,019 ms`** | **`-27.4%` (`1.38×` p50)** / **`-20.3%` p95** |
+| **Wall time / ảnh (`mean / p50 / p95`)** | `8,095 / 6,770 / 15,677 ms` | **`6,167 / 4,947 / 12,805 ms`** | **`-26.9%` (`1.37×` p50)** |
+| **Tổng thời gian chạy trọn 454 ảnh** | `61.62 phút` | **`47.07 phút`** | **Tiết kiệm `14.55 phút`** |
+| **RAM `Loaded PSS` / `Max PSS` (454 ảnh)** | `165.9 / 503.9 MiB` | `151.7 / 594.3 MiB` | **`+90.4 MiB` Max PSS (`+17.9%`)** |
+| **Peak `VmHWM` / `Max NativeHeap`** | `572.4 / 623.8 MiB` | `699.9 / 867.0 MiB` | `+127.5 / +243.2 MiB` |
+| **Nhiệt độ pin (`Start → Max → End`)** | `25.6°C → 30.4°C → 30.4°C` | `30.6°C → 38.7°C → 38.5°C` | `thermalStatus = 0` cả hai lượt |
+| **Khớp nguyên văn chuỗi chữ đầu ra** | — | **`454/454` ảnh (`100%`)** | **Bảo toàn tuyệt đối** |
+
+- **Độ ổn định trên từng ảnh**: Bản song song nhanh hơn trên **`451/454` ảnh (`99.3%`)**, trung vị tỷ lệ tăng tốc `1.34×` (phân vị 5%–95%: `1.16×`–`1.49×`).
+- **Đánh đổi RAM trong ngưỡng an toàn**: `Max PSS` tăng `+90.4 MiB` do 4 luồng giữ đồng thời 4 vùng đệm giải mã, nhưng đỉnh `594.3 MiB` vẫn thấp hơn cả bản `FP32` (`645.8 MiB`) và `FP16` (`691.6 MiB`).
+
 ---
 
 ## 3. Độ Chính Xác Trên 454 Hóa Đơn (Chấm Bằng Output Máy Thật)
@@ -85,6 +106,19 @@
 | **Tổng tiền (`Total`, `n=421`)** | **`85.75%`** (`361/421`) | **`85.75%`** (`361/421`) | `85.51%` (`360/421`) |
 | **Ngày (`Date`, `n=430`)** | **`95.58%`** (`411/430`) | **`95.58%`** (`411/430`) | **`95.58%`** (`411/430`) |
 | **Cửa hàng (`Seller lenient`, `n=442`)** | **`95.48%`** (`422/442`) | `94.57%` (`418/442`) | `94.57%` (`418/442`) |
+
+### 3.3. Đối chứng KT3 trên cùng 454 ảnh máy thật (`INT8`, `labels454.jsonl`): Chỉ dùng luật vs Kết hợp bố cục 2D (`Hybrid KIE`)
+
+Tắt hoàn toàn xác suất `kieProbs` từ `Layout-mMiniLM v2 INT8` trên đúng tệp đầu ra `full454_20261223/int8/results.jsonl` rồi chấm lại bằng cùng bộ giải mã Dart và cùng bộ nhãn `labels454.jsonl`:
+
+| Trường (454 ảnh POCO C40, INT8) | Chỉ dùng luật | Kết hợp bố cục 2D (`Hybrid KIE INT8`) | Cải thiện |
+|---|---:|---:|---:|
+| **Tổng tiền (`n=421`)** | `345/421` (`81.95%`) | **`410/421` (`97.39%`)** | **`+15.44 đ%`** |
+| **Ngày (`n=432`)** | `413/432` (`95.60%`) | **`415/432` (`96.06%`)** | `+0.46 đ%` |
+| **Cửa hàng (`n=442`)** | `363/442` (`82.13%`) | **`428/442` (`96.83%`)** | **`+14.71 đ%`** |
+| **Địa chỉ (`n=394`)** | `249/394` (`63.20%`) | **`342/394` (`86.80%`)** | **`+23.60 đ%`** |
+| **Đúng đồng thời 3 trường (`n=396`)** | `251/396` (`63.38%`) | **`369/396` (`93.18%`)** | **`+29.80 đ%`** |
+| **Tổng tiền mức tin cậy cao** | `155/175` (`88.57%`) | **`394/399` (`98.75%`)** | **`+10.18 đ%`** |
 
 ---
 
@@ -120,7 +154,9 @@ Trên toàn bộ 454 ảnh (chấm theo bộ nhãn tiền thực trả `labels45
 
 ## 6. Dữ Liệu Thô, Script & Đối Chiếu
 
-- **Dữ liệu đo thô trên máy thật (`Xiaomi 220333QPG`)**: `artifacts/device_ocr_454/full454_20261223/{int8,fp16,fp32}/{results.jsonl,meta.json}` và `eval_{int8,fp16,fp32}_{payable,original}.json`
+- **Dữ liệu đo thô trên máy thật (`Xiaomi 220333QPG`)**:
+  - KT1 (`INT8` / `FP16` / `FP32`, `recWorkers = 4`): `artifacts/device_ocr_454/full454_20261223/{int8,fp16,fp32}/{results.jsonl,meta.json}` và `eval_{int8,fp16,fp32}_{payable,original}.json`
+  - KT2 (`INT8` tuần tự, `recWorkers = 1`): `artifacts/device_ocr_454/kt2_seq_454_20261228/int8/{results.jsonl,meta.json}`
 - **Bảng phân tích 27+ ca sai bản `INT8`**: `docs/ai-optimization/data/OCR_454_FINAL_ERRORS_INT8.csv`
 - **Script lượng tử hóa VieSVTR**: `tool/kaggle_viesvtr_quant/quantize_viesvtr.py`
 - **Script huấn luyện & tối ưu Layout-mMiniLM KIE**: `tool/kaggle_layout_kie/train_layout_kie.py`, `tool/kaggle_layout_kie/optimize_and_bench_int8.py`
