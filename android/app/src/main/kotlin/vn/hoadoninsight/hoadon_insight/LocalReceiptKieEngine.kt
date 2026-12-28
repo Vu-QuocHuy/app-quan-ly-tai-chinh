@@ -29,6 +29,7 @@ class LocalReceiptKieEngine(
     private val context: Context,
     private val threads: Int = 4,
     private val kieModelFile: File? = null,
+    private val disableArena: Boolean = false,
 ) {
 
     companion object {
@@ -66,6 +67,7 @@ class LocalReceiptKieEngine(
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(threads)
+                    if (disableArena) setCPUArenaAllocator(false)
                 }
                 session = env.createSession(modelFile.absolutePath, opts)
             }

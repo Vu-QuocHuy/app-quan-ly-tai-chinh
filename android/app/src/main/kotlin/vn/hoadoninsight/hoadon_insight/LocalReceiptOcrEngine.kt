@@ -71,6 +71,7 @@ class LocalReceiptOcrEngine(
      */
     private val recWorkers: Int = ModelSet.recWorkers(threads),
     private val kieModelFile: File? = null,
+    private val disableArena: Boolean = false,
 ) {
 
     companion object {
@@ -107,7 +108,7 @@ class LocalReceiptOcrEngine(
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
     @Volatile private var detSession: OrtSession? = null
     @Volatile private var recSession: OrtSession? = null
-    private val kieEngine = LocalReceiptKieEngine(context, threads, kieModelFile)
+    private val kieEngine = LocalReceiptKieEngine(context, threads, kieModelFile, disableArena)
     private val modelName: String = if (recModelFile != null || kieModelFile != null) {
         "ppocrv6_tiny_det+${recModelFile?.nameWithoutExtension ?: "viesvtr_int8_static"}+${kieModelFile?.nameWithoutExtension ?: "layout_kie_int8"}"
     } else {
@@ -137,6 +138,7 @@ class LocalReceiptOcrEngine(
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(threads)
+                    if (disableArena) setCPUArenaAllocator(false)
                 }
                 detSession = env.createSession(detFile.absolutePath, opts)
             }
@@ -145,6 +147,7 @@ class LocalReceiptOcrEngine(
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(if (parallelRec) 1 else threads)
+                    if (disableArena) setCPUArenaAllocator(false)
                 }
                 recSession = env.createSession(recFile.absolutePath, opts)
                 if (parallelRec && recPool == null) {
@@ -262,9 +265,9 @@ class LocalReceiptOcrEngine(
 
     /** Runs the recognizer on every box; returns the non-empty lines and one [BoxRecognition] per box (same order). */
     private fun recognizeBoxes(bitmap: Bitmap, boxes: List<IntArray>): Pair<List<OcrLineResult>, List<BoxRecognition>> {
-        // Crops are cut here, in order; only the recognizer runs on the pool.
+        // Only clamp box coordinates here; each worker lazily crops and recycles its own line Bitmap
+        // so peak RAM holds at most [recWorkers] small line bitmaps instead of all 30-110 crops at once.
         val clamped = ArrayList<IntArray?>(boxes.size)
-        val crops = ArrayList<Bitmap?>(boxes.size)
         for (box in boxes) {
             checkCancelled()
             val x1 = box[0].coerceIn(0, bitmap.width - 1)
@@ -273,13 +276,11 @@ class LocalReceiptOcrEngine(
             val y2 = box[3].coerceIn(y1 + 1, bitmap.height)
             if (x2 - x1 < 3 || y2 - y1 < 3) {
                 clamped.add(null)
-                crops.add(null)
             } else {
                 clamped.add(intArrayOf(x1, y1, x2, y2))
-                crops.add(Bitmap.createBitmap(bitmap, x1, y1, x2 - x1, y2 - y1))
             }
         }
-        val recognized = recognizeAll(crops).toMutableList()
+        val recognized = recognizeAllBoxes(bitmap, clamped).toMutableList()
         // Retry at most two faint date lines with a small margin around clipped digits.
         val dateHint = Regex("(?i)(ngày|ngay|date|[0-9]{1,2}[./-][0-9]{1,2}[./-]20)")
         val fullDate = Regex("[0-9]{1,2}[./-][0-9]{1,2}[./-]20[0-9]{2}")
@@ -329,6 +330,35 @@ class LocalReceiptOcrEngine(
             }
         }
         return Pair(lines, perBox)
+    }
+
+    /** Lazily crops and recognizes every non-null box (recycling each crop immediately); results keep the input order. */
+    private fun recognizeAllBoxes(bitmap: Bitmap, boxes: List<IntArray?>): List<Pair<String, Double>> {
+        val pool = recPool
+        if (pool == null || boxes.count { it != null } < 2) {
+            return boxes.map { b ->
+                if (b == null) Pair("", 0.0) else {
+                    recognizeCrop(Bitmap.createBitmap(bitmap, b[0], b[1], b[2] - b[0], b[3] - b[1]))
+                }
+            }
+        }
+        val futures: List<Future<Pair<String, Double>>?> = boxes.map { b ->
+            b?.let {
+                pool.submit<Pair<String, Double>> {
+                    recognizeCrop(Bitmap.createBitmap(bitmap, it[0], it[1], it[2] - it[0], it[3] - it[1]))
+                }
+            }
+        }
+        try {
+            return futures.map { it?.get() ?: Pair("", 0.0) }
+        } catch (e: ExecutionException) {
+            futures.forEach { it?.cancel(false) }
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            futures.forEach { it?.cancel(false) }
+            Thread.currentThread().interrupt()
+            throw CancellationException("OCR interrupted")
+        }
     }
 
     /** Recognizes every non-null crop (and recycles it); results keep the input order. */

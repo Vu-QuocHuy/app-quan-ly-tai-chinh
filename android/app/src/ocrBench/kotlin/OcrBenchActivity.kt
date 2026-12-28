@@ -48,6 +48,7 @@ class OcrBenchActivity : Activity() {
         require(run.matches(Regex("[A-Za-z0-9_\\-]+"))) { "Invalid run id: $run" }
         val threads = intent.getIntExtra("threads", 4).coerceIn(1, 8)
         val recWorkers = intent.getIntExtra("recWorkers", threads).coerceIn(1, 8)
+        val disableArena = intent.getBooleanExtra("disableArena", false)
         val limit = intent.getIntExtra("limit", 454).coerceIn(1, 10000)
 
         val root = File(checkNotNull(getExternalFilesDir(null)), "ocr_bench")
@@ -106,7 +107,7 @@ class OcrBenchActivity : Activity() {
                     }
                 }
 
-                show("Base snapshot & loading models ($threads threads, $recWorkers workers)...")
+                show("Base snapshot & loading models ($threads threads, $recWorkers workers, arena=${!disableArena})...")
                 val memBase = snapshot()
 
                 val engine = LocalReceiptOcrEngine(
@@ -115,6 +116,7 @@ class OcrBenchActivity : Activity() {
                     recModelFile = recFile,
                     recWorkers = recWorkers,
                     kieModelFile = kieFile,
+                    disableArena = disableArena,
                 )
                 val initStart = SystemClock.elapsedRealtimeNanos()
                 engine.warmUp()
@@ -199,6 +201,7 @@ class OcrBenchActivity : Activity() {
                     .put("run", run)
                     .put("threads", threads)
                     .put("recWorkers", recWorkers)
+                    .put("disableArena", disableArena)
                     .put("limit", limit)
                     .put("totalImages", allImages.size)
                     .put("processedCount", processed)
