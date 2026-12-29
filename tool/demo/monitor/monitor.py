@@ -72,8 +72,7 @@ class Board:
                 app["run"], app["ram"] = data.get("run"), []
             app.update(seen=now, problem=data.get("problem"), models=data.get("models") or app["models"],
                        temp=data.get("batteryTempC"))
-            if isinstance(data.get("ramKb"), (int, float)):
-                app["ram"] = (app["ram"] + [[round(now, 1), data["ramKb"]]])[-RAM_POINTS:]
+            ram_kb = data.get("ramKb") if isinstance(data.get("ramKb"), (int, float)) else None
             new = False
             for event in events:
                 known = app["events"][event["part"]]
@@ -82,6 +81,11 @@ class Board:
                     known.append({**event, "number": number})
                     del known[:-KEEP]
                     new = True
+                    peak_kb = event.get("peakRamKb")
+                    if isinstance(peak_kb, (int, float)):
+                        ram_kb = max(ram_kb, peak_kb) if ram_kb is not None else peak_kb
+            if ram_kb is not None:
+                app["ram"] = (app["ram"] + [[round(now, 1), ram_kb]])[-RAM_POINTS:]
             if new:
                 self._save()
 
