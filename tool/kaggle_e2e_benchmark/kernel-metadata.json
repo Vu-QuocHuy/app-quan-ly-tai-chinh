@@ -1,0 +1,20 @@
+{
+  "id": "quchuy2k4/e2e-ppocrv6-det-viesvtr-benchmark",
+  "title": "E2E PP-OCRv6 Det VieSVTR Benchmark",
+  "code_file": "e2e_benchmark.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "domixi1989/vietnamese-receipts-mc-ocr-2021",
+    "quchuy2k4/splitjsonl"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "quchuy2k4/viesvtr-quantize-benchmark"
+  ],
+  "model_sources": []
+}

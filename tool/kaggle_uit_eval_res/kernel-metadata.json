@@ -1,0 +1,15 @@
+{
+  "id": "tuananhnguyendinh/uit-ocr-int8-det-res",
+  "title": "UIT OCR INT8 Det Resolution",
+  "code_file": "run_uit_res.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": ["quchuy2k4/uit-mlreceipts", "tuananhnguyendinh/uit-eval-models-int8"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

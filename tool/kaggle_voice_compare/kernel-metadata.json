@@ -1,0 +1,15 @@
+{
+  "id": "tuananhnguyendinh/finmi-whisper-compare-g-group",
+  "title": "finmi-whisper-compare-g-group",
+  "code_file": "compare_whisper.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": ["tuananhnguyendinh/finmi-voice-compare-20261219"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

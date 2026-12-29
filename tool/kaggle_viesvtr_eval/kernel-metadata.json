@@ -1,0 +1,18 @@
+{
+  "id": "quchuy2k4/viesvtr-fp32-receipt-benchmark",
+  "title": "VieSVTR FP32 Receipt Benchmark",
+  "code_file": "eval_viesvtr.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "domixi1989/vietnamese-receipts-mc-ocr-2021",
+    "quchuy2k4/splitjsonl"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

@@ -1,0 +1,13 @@
+{
+ "id": "tuananhnguyendinh/finmi-lifemate-review-48",
+ "title": "finmi-lifemate-review-48",
+ "code_file": "listen.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": "true",
+ "enable_gpu": "false",
+ "enable_internet": "false",
+ "dataset_sources": [
+  "tuananhnguyendinh/finmi-lifemate-voice-bench-20261219"
+ ]
+}

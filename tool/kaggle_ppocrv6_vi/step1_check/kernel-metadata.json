@@ -1,0 +1,20 @@
+{
+  "id": "quchuy2k4/ppocrv6-vi-step1-data-check",
+  "title": "PP-OCRv6 VI Step 1 Data Check",
+  "code_file": "step1_check.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_tpu": "false",
+  "enable_internet": "false",
+  "dataset_sources": [
+    "quchuy2k4/vintext-rec",
+    "domixi1989/vietnamese-receipts-mc-ocr-2021",
+    "quchuy2k4/splitjsonl",
+    "quchuy2k4/uit-mlreceipts"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

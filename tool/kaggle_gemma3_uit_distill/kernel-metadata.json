@@ -1,0 +1,17 @@
+{
+  "id": "quchuy2k4/gemma3-12b-uit-receipt-distill",
+  "title": "Gemma3 12B UIT Receipt Distill",
+  "code_file": "distill_gemma3_lines.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "quchuy2k4/uit-mlreceipts"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
