@@ -559,15 +559,33 @@ class ReceiptFieldExtractor {
 
     // On receipts printing a cash-rounding note "(Đã làm tròn)" under "Thanh toán:",
     // always prefer that rounded payable total (the amount actually paid).
-    final hasRoundedNote = ordered.any((l) => VietnameseText.compact(l.text).contains('lamtron'));
+    final roundingNotes = ordered.where((line) {
+      final text = VietnameseText.compact(line.text);
+      if (text.contains('lamtron')) return true;
+      // OCR can split "(Đã làm tròn)" into "(Da" and "tràn)" on the same row.
+      if (!const {'tron', 'tran'}.contains(text) || !line.text.trimRight().endsWith(')')) return false;
+      return ordered.any((left) =>
+          left.x2 <= line.x1 &&
+          line.x1 - left.x2 <= line.height * 2 &&
+          (left.yc - line.yc).abs() <= line.height * 0.5 &&
+          left.text.trimLeft().startsWith('(') &&
+          VietnameseText.compact(left.text) == 'da');
+    }).toList();
     var pickedRoundedPayable = false;
-    if (hasRoundedNote) {
+    if (roundingNotes.isNotEmpty) {
       LocalOcrBoxLine? roundedLine;
       int? roundedVal;
       for (final key in ordered) {
-        if (VietnameseText.compact(key.text) != 'thanhtoan') continue;
-        final hasNoteBelow = ordered.any((other) =>
-            VietnameseText.compact(other.text).contains('lamtron') &&
+        final label = VietnameseText.compact(key.text);
+        if (label != 'thanhtoan' &&
+            !(label == 'toan' && ordered.any((left) =>
+                left.x2 <= key.x1 &&
+                key.x1 - left.x2 <= key.height * 3 &&
+                (left.yc - key.yc).abs() <= key.height * 0.5 &&
+                const {'th', 'thanh'}.contains(VietnameseText.compact(left.text))))) {
+          continue;
+        }
+        final hasNoteBelow = roundingNotes.any((other) =>
             other.yc > key.yc &&
             other.yc - key.yc <= key.height * 2.5 &&
             (other.xc - key.xc).abs() < math.max(key.width, other.width));
@@ -596,8 +614,7 @@ class ReceiptFieldExtractor {
       }
       if (roundedVal == null && bestTotalVal != null && bestTotalVal % 500 != 0) {
         final targetRounded = (bestTotalVal ~/ 500) * 500;
-        for (final note in ordered) {
-          if (!VietnameseText.compact(note.text).contains('lamtron')) continue;
+        for (final note in roundingNotes) {
           for (final l in ordered) {
             if (l.x1 <= note.x1 || note.yc <= l.yc) continue;
             if (note.yc - l.yc > math.max(note.height, l.height) * 3.2) continue;
@@ -631,7 +648,8 @@ class ReceiptFieldExtractor {
     String totalRaw;
 
     final hasKieTotalSignal = bestTotalPVal >= 0.10 || bestTotalKeyBonus > 0.0;
-    final useKie = bestTotalVal != null && hasKieTotalSignal && bestTotalScore >= 0.15;
+    final useKie = bestTotalVal != null &&
+        (pickedRoundedPayable || (hasKieTotalSignal && bestTotalScore >= 0.15));
     // Skew can put the tendered cash or a discount next to the total label.
     final checkPayment = lines.any((l) {
       final text = VietnameseText.compact(l.text);
@@ -639,16 +657,17 @@ class ReceiptFieldExtractor {
           (k.kind == _Kind.change || k.kind == _Kind.discount || k.kind == _Kind.tax) &&
           text.contains(k.compact));
     });
-    final fb = !useKie || checkPayment
+    final fb = !useKie || (!pickedRoundedPayable && checkPayment)
         ? _extractTotal(lines, ocr.imageHeight, lineItemsSum, kieTotal: bestTotalVal)
         : null;
-    if (useKie && (pickedRoundedPayable || fb?.overridesKie != true)) {
+    if (useKie && fb?.overridesKie != true) {
       totalMinor = bestTotalVal;
       totalConf = bestTotalScore >= 0.75
           ? TotalConfidence.high
           : (bestTotalScore >= 0.40 ? TotalConfidence.medium : TotalConfidence.low);
-      totalEvidence =
-          'Layout-mMiniLM KIE INT8 (p_val=${bestTotalPVal.toStringAsFixed(2)}, score=${bestTotalScore.toStringAsFixed(2)})';
+      totalEvidence = pickedRoundedPayable
+          ? 'Thanh toán sau làm tròn'
+          : 'Layout-mMiniLM KIE INT8 (p_val=${bestTotalPVal.toStringAsFixed(2)}, score=${bestTotalScore.toStringAsFixed(2)})';
       totalRaw = bestTotalRaw;
     } else {
       totalMinor = fb?.value ?? 0;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoadon_insight/features/ingestion/data/local_onnx_ocr_service.dart';
 import 'package:hoadon_insight/features/ingestion/domain/receipt_field_extractor.dart';
@@ -619,6 +621,27 @@ void main() {
       );
       expect(extractor.extract(splitLogoOcr, now: DateTime(2026, 4, 1)).sellerName,
           contains('Co.opMart'));
+    });
+
+    test('uses the rounded payable on real device OCR even with weak KIE', () {
+      final expected = {
+        '000033.jpg': 29500,
+        '000053.jpg': 10500,
+        '000158.jpg': 84000,
+        '000209.jpg': 58000,
+      };
+      for (final model in ['int8', 'fp16', 'fp32']) {
+        final dump = File('artifacts/device_ocr_454/full454_20261223/$model/results.jsonl');
+        final actual = <String, int>{};
+        for (final line in dump.readAsLinesSync()) {
+          final row = jsonDecode(line) as Map<String, dynamic>;
+          final id = row['image_id'] as String;
+          if (!expected.containsKey(id)) continue;
+          final ocr = LocalOcrResponse.fromMap(row['ocr'] as Map<String, dynamic>);
+          actual[id] = extractor.extract(ocr).totalMinor;
+        }
+        expect(actual, expected, reason: model);
+      }
     });
 
     test('prefers actual paid rounded Thanh toán (Đã làm tròn) over Tổng tiền on BHX receipts', () {
