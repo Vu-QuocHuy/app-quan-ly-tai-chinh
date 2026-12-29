@@ -165,6 +165,7 @@ androidComponents {
     onVariants(selector().withFlavor("environment" to "demoBefore")) { variant ->
         variant.androidResources.ignoreAssetsPatterns.addAll(
             "!viesvtr_int8_static.onnx",
+            "!layout_kie_int8.onnx",
             "!zipformer_encoder_int8.onnx",
             "!zipformer_decoder_int8.onnx",
             "!zipformer_joiner_int8.onnx",

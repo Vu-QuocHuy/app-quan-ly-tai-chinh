@@ -33,7 +33,7 @@ class LocalReceiptKieEngine(
 ) {
 
     companion object {
-        private const val MODEL_ASSET = "ocr/layout_kie_int8.onnx"
+        private val MODEL_ASSET = ModelSet.ocrKie
         private const val VOCAB_ASSET = "ocr/layout_kie_vocab.json"
         private const val MAX_SEQ_LEN = 512
         private const val HEAD_BUDGET = 240
@@ -63,7 +63,7 @@ class LocalReceiptKieEngine(
                 vocab = loadVocab()
             }
             if (session == null) {
-                val modelFile = kieModelFile ?: copyAssetToCache(MODEL_ASSET, "layout_kie_int8.onnx")
+                val modelFile = kieModelFile ?: copyAssetToCache(MODEL_ASSET, "${ModelSet.baseName(MODEL_ASSET)}.onnx")
                 val opts = OrtSession.SessionOptions().apply {
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setIntraOpNumThreads(threads)

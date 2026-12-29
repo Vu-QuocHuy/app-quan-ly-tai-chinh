@@ -71,13 +71,13 @@ class LocalReceiptOcrEngine(
      */
     private val recWorkers: Int = ModelSet.recWorkers(threads),
     private val kieModelFile: File? = null,
-    private val disableArena: Boolean = false,
+    private val disableArena: Boolean = ModelSet.voiceV5c,
 ) {
 
     companion object {
         private const val DET_ASSET = "ocr/ppocrv6_tiny_det.onnx"
         private val REC_ASSET = ModelSet.ocrRecognizer
-        private val MODEL_NAME = "ppocrv6_tiny_det+${ModelSet.baseName(REC_ASSET)}+layout_kie_int8"
+        private val MODEL_NAME = "ppocrv6_tiny_det+${ModelSet.baseName(REC_ASSET)}+${ModelSet.baseName(ModelSet.ocrKie)}"
 
         // Exact 229-character VietOCR/VieSVTR vocab (index 0 = CTC blank, 1..229 = chars)
         private const val VOCAB =
@@ -110,7 +110,7 @@ class LocalReceiptOcrEngine(
     @Volatile private var recSession: OrtSession? = null
     private val kieEngine = LocalReceiptKieEngine(context, threads, kieModelFile, disableArena)
     private val modelName: String = if (recModelFile != null || kieModelFile != null) {
-        "ppocrv6_tiny_det+${recModelFile?.nameWithoutExtension ?: "viesvtr_int8_static"}+${kieModelFile?.nameWithoutExtension ?: "layout_kie_int8"}"
+        "ppocrv6_tiny_det+${recModelFile?.nameWithoutExtension ?: ModelSet.baseName(REC_ASSET)}+${kieModelFile?.nameWithoutExtension ?: ModelSet.baseName(ModelSet.ocrKie)}"
     } else {
         MODEL_NAME
     }

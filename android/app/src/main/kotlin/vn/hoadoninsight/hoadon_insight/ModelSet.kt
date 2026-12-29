@@ -17,6 +17,7 @@ object ModelSet {
 
     val precision = if (before) "FP32" else "INT8"
     val ocrRecognizer = if (before) "ocr/viesvtr_fp32.onnx" else "ocr/viesvtr_int8_static.onnx"
+    val ocrKie = "ocr/layout_kie_$suffix.onnx"
     val voiceEncoder = "voice/zipformer_encoder_$suffix.onnx"
     val voiceDecoder = "voice/zipformer_decoder_$suffix.onnx"
     val voiceJoiner = "voice/zipformer_joiner_$suffix.onnx"
@@ -38,6 +39,7 @@ object ModelSet {
 
     val files = listOf(
         ModelFile("ocr", ocrRecognizer),
+        ModelFile("ocr", ocrKie),
         ModelFile("voice", voiceEncoder),
         ModelFile("voice", voiceDecoder),
         ModelFile("voice", voiceJoiner),

@@ -4,8 +4,8 @@ import os
 import sys
 import zipfile
 
-INT8 = {"viesvtr_int8_static.onnx"} | {f"zipformer_{p}_int8.onnx" for p in ("encoder", "decoder", "joiner")}
-FP32 = {"viesvtr_fp32.onnx"} | {f"zipformer_{p}_fp32.onnx" for p in ("encoder", "decoder", "joiner")}
+INT8 = {"viesvtr_int8_static.onnx", "layout_kie_int8.onnx"} | {f"zipformer_{p}_int8.onnx" for p in ("encoder", "decoder", "joiner")}
+FP32 = {"viesvtr_fp32.onnx", "layout_kie_fp32.onnx"} | {f"zipformer_{p}_fp32.onnx" for p in ("encoder", "decoder", "joiner")}
 # Weights of the 2.500-clip test (fine-tuned Zipformer). The base model has the
 # same names and FP32 sizes, so only the hash tells them apart.
 TRAINED = {
@@ -16,7 +16,7 @@ TRAINED = {
     "zipformer_decoder_int8.onnx": "b6587a6b675ea3dcd4766edc0a759568b7434f79885d7d88bf75d29185cf4717",
     "zipformer_joiner_int8.onnx": "3abfda46ff45debf116519ef51863a6e9dec861942e7bc3ec806b1e99d48b5f0",
 }
-SHARED = {"layout_kie_int8.onnx", "ppocrv6_tiny_det.onnx", "silero_vad.onnx"}
+SHARED = {"ppocrv6_tiny_det.onnx", "silero_vad.onnx"}
 
 
 def check(path: str, expected: set[str]) -> list[str]:
