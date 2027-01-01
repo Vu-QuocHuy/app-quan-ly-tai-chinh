@@ -38,6 +38,7 @@ object ModelSet {
     fun recWorkers(threads: Int): Int = if (before) 1 else threads
 
     val files = listOf(
+        ModelFile("ocr", "ocr/ppocrv6_tiny_det.onnx"),
         ModelFile("ocr", ocrRecognizer),
         ModelFile("ocr", ocrKie),
         ModelFile("voice", voiceEncoder),
