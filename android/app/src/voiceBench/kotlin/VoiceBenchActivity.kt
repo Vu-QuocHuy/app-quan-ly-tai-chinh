@@ -146,7 +146,7 @@ class VoiceBenchActivity : Activity() {
                         } catch (e: Exception) {
                             row.put("error",e.toString())
                         }
-                        row.put("memory", if (memory) snapshot() else JSONObject(bench.sample()))
+                        row.put("memory", snapshot())
                         writer.appendLine(row.toString())
                         if (i % 10 == 0 || i == count-1) {
                             writer.flush()

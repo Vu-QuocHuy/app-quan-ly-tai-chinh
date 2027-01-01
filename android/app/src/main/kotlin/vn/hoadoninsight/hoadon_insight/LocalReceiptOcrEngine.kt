@@ -72,6 +72,7 @@ class LocalReceiptOcrEngine(
     private val recWorkers: Int = ModelSet.recWorkers(threads),
     private val kieModelFile: File? = null,
     private val disableArena: Boolean = ModelSet.voiceV5c,
+    private val eagerCrop: Boolean = false,
 ) {
 
     companion object {
@@ -265,9 +266,9 @@ class LocalReceiptOcrEngine(
 
     /** Runs the recognizer on every box; returns the non-empty lines and one [BoxRecognition] per box (same order). */
     private fun recognizeBoxes(bitmap: Bitmap, boxes: List<IntArray>): Pair<List<OcrLineResult>, List<BoxRecognition>> {
-        // Only clamp box coordinates here; each worker lazily crops and recycles its own line Bitmap
-        // so peak RAM holds at most [recWorkers] small line bitmaps instead of all 30-110 crops at once.
+        // The pre-KT3 benchmark holds all line bitmaps before recognition.
         val clamped = ArrayList<IntArray?>(boxes.size)
+        val crops = if (eagerCrop) ArrayList<Bitmap?>(boxes.size) else null
         for (box in boxes) {
             checkCancelled()
             val x1 = box[0].coerceIn(0, bitmap.width - 1)
@@ -276,11 +277,13 @@ class LocalReceiptOcrEngine(
             val y2 = box[3].coerceIn(y1 + 1, bitmap.height)
             if (x2 - x1 < 3 || y2 - y1 < 3) {
                 clamped.add(null)
+                crops?.add(null)
             } else {
                 clamped.add(intArrayOf(x1, y1, x2, y2))
+                crops?.add(Bitmap.createBitmap(bitmap, x1, y1, x2 - x1, y2 - y1))
             }
         }
-        val recognized = recognizeAllBoxes(bitmap, clamped).toMutableList()
+        val recognized = (if (crops != null) recognizeAll(crops) else recognizeAllBoxes(bitmap, clamped)).toMutableList()
         // Retry at most two faint date lines with a small margin around clipped digits.
         val dateHint = Regex("(?i)(ngày|ngay|date|[0-9]{1,2}[./-][0-9]{1,2}[./-]20)")
         val fullDate = Regex("[0-9]{1,2}[./-][0-9]{1,2}[./-]20[0-9]{2}")

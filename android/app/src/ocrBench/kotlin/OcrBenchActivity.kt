@@ -49,6 +49,7 @@ class OcrBenchActivity : Activity() {
         val threads = intent.getIntExtra("threads", 4).coerceIn(1, 8)
         val recWorkers = intent.getIntExtra("recWorkers", threads).coerceIn(1, 8)
         val disableArena = intent.getBooleanExtra("disableArena", false)
+        val eagerCrop = intent.getBooleanExtra("eagerCrop", false)
         val limit = intent.getIntExtra("limit", 454).coerceIn(1, 10000)
 
         val root = File(checkNotNull(getExternalFilesDir(null)), "ocr_bench")
@@ -117,6 +118,7 @@ class OcrBenchActivity : Activity() {
                     recWorkers = recWorkers,
                     kieModelFile = kieFile,
                     disableArena = disableArena,
+                    eagerCrop = eagerCrop,
                 )
                 val initStart = SystemClock.elapsedRealtimeNanos()
                 engine.warmUp()
@@ -202,6 +204,7 @@ class OcrBenchActivity : Activity() {
                     .put("threads", threads)
                     .put("recWorkers", recWorkers)
                     .put("disableArena", disableArena)
+                    .put("eagerCrop", eagerCrop)
                     .put("limit", limit)
                     .put("totalImages", allImages.size)
                     .put("processedCount", processed)
