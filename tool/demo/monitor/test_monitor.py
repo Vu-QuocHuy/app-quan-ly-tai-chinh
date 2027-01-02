@@ -56,6 +56,16 @@ class BoardTest(unittest.TestCase):
         board.report(report(events=[{"id": "new", "part": "ocr"}]))
         self.assertEqual(board.apps["before"]["events"]["ocr"][0]["number"], 1)
 
+    def test_ram_peak_outlives_the_chart_and_restarts_with_the_app(self):
+        self.board.report(report(events=[{"id": "1-0", "part": "ocr", "peakRamKb": 500000}]))
+        for _ in range(monitor.RAM_POINTS + 5):
+            self.board.report(report(ram=100000))
+        app = self.board.state()["apps"]["before"]
+        self.assertEqual(max(kb for _, kb in app["ram"]), 100000)
+        self.assertEqual(app["ram_peak"], 500000)
+        self.board.report(report(run="2", ram=90000))
+        self.assertEqual(self.board.apps["before"]["ram_peak"], 90000)
+
     def test_http(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), monitor.handler(self.board))
         threading.Thread(target=server.serve_forever, daemon=True).start()

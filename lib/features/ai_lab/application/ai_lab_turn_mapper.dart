@@ -7,6 +7,7 @@ AiLabTurn aiLabTurnFrom({
   required String messageId,
   required AiTelemetryEvent event,
   int? tokens,
+  bool confirmation = false,
 }) {
   final AiLabRoute route;
   if (event.route == 'fallback') {
@@ -22,5 +23,6 @@ AiLabTurn aiLabTurnFrom({
     llmCalls: event.llmCalls,
     durationMs: event.durationMs ?? 0,
     tokens: tokens,
+    confirmation: confirmation,
   );
 }

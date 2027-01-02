@@ -1,4 +1,5 @@
 import '../../ingestion/domain/quick_transaction_parser.dart';
+import 'chat_day_range.dart';
 import 'chat_models.dart';
 
 /// Standard lookups that [LocalChatAssistant] (or the local debt reader) can
@@ -236,6 +237,89 @@ abstract final class ChatRoutingRules {
   /// H3: the local intent for a standard lookup, or `null` when the question
   /// must go to the LLM. Vietnamese only — local answers are Vietnamese.
   static LocalChatIntent? localIntent(String question) {
+    final intent = _monthIntent(question);
+    const periodBound = {
+      LocalChatIntent.expenseTotal,
+      LocalChatIntent.incomeTotal,
+      LocalChatIntent.topCategory,
+      LocalChatIntent.comparison,
+      LocalChatIntent.forecast,
+      LocalChatIntent.anomaly,
+    };
+    if (!periodBound.contains(intent)) return intent;
+    if (intent == LocalChatIntent.expenseTotal) {
+      // Only a category or a shop has its own total on the device.
+      final target = spendingTarget(question);
+      if (target != null &&
+          !target.isPlace &&
+          !_localCategories.contains(target.name)) {
+        return null;
+      }
+    }
+    // Never answer a day, week or year question with a month total.
+    final normalized = normalize(question);
+    if (ChatDayRange.isUnsupported(normalized)) return null;
+    if (ChatDayRange.from(normalized, DateTime.now()) == null) return intent;
+    final totals =
+        intent == LocalChatIntent.expenseTotal ||
+        intent == LocalChatIntent.incomeTotal ||
+        intent == LocalChatIntent.topCategory;
+    final namesPlace =
+        RegExp(r'\b(chi|tieu|mua) (tai|o|cho)\b').hasMatch(normalized) &&
+        !RegExp(r'\bcho (an uong|mua sam)\b').hasMatch(normalized);
+    // [spendingTarget] has already checked expenses.
+    return totals && (!namesPlace || intent == LocalChatIntent.expenseTotal)
+        ? intent
+        : null;
+  }
+
+  static const _localCategories = {
+    'an uong',
+    'mua sam',
+    'tien ich',
+    'y te',
+    'giao duc',
+    'giai tri',
+  };
+
+  // Words of a plain "how much did I spend" question.
+  static final _totalWords = RegExp(
+    r'\b(hom nay|hom qua|(?:thang|tuan) (?:nay|truoc|qua)|'
+    r'thang \d{1,2}(?: \d{4})?|tat ca|tong cong|bao nhieu|cho toi biet|'
+    r'cho toi hoi|chi tieu|tieu xai|khoan chi|so tien|toi|minh|da|dang|chi|'
+    r'tieu|xai|mua(?! sam)|tong|het|la|cua|trong|vao|roi|vay|nhe|nhi|a|the|khoan|'
+    r'tien(?! ich)|duoc|nhung|cac|thuong|ve|danh muc|tinh|den|nay|gio|moi|co|dong)\b',
+  );
+
+  /// What an expense question asks about besides the period, normalized:
+  /// "Tôi chi bao nhiêu cho cà phê tháng này?" → "ca phe", "… tại
+  /// Highlands" → a place. `null` when it asks for the whole total.
+  static ({String name, bool isPlace})? spendingTarget(String question) {
+    final normalized = normalize(question);
+    final place = RegExp(
+      r'\b(?:tai|o) (.+)$',
+    ).firstMatch(normalized)?.group(1)!.replaceFirst(_afterPlace, '').trim();
+    if (place != null &&
+        place.isNotEmpty &&
+        !RegExp(r'^dau$|\bnao\b').hasMatch(place)) {
+      return (name: place, isPlace: true);
+    }
+    final name = normalized
+        .replaceAll(_totalWords, ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .replaceFirst(RegExp(r'^cho\b'), '')
+        .trim();
+    return name.isEmpty ? null : (name: name, isPlace: false);
+  }
+
+  // Ends a shop name: "Highlands tháng này hết bao nhiêu".
+  static final _afterPlace = RegExp(
+    r'\b(bao nhieu|het|tong|trong|la|roi|vay|hom nay|hom qua|'
+    r'(?:thang|tuan) (?:nay|truoc|qua|\d)).*$',
+  );
+
+  static LocalChatIntent? _monthIntent(String question) {
     final normalized = normalize(
       QuickTransactionParser.expandAmounts(question),
     );
@@ -379,12 +463,36 @@ abstract final class ChatRoutingRules {
     ];
   }
 
+  /// Whether "tháng trước" is only the baseline of a comparison, as in "so với
+  /// tháng trước", so the month asked about is this one or a named one.
+  /// Expects text without diacritics.
+  static bool lastMonthIsBaseline(String normalized) {
+    if (!normalized.contains('thang truoc') ||
+        RegExp(r'thang truoc (nua|do)\b').hasMatch(normalized)) {
+      return false;
+    }
+    return normalized.contains('thang nay') ||
+        RegExp(
+          r'\b(voi|hon)\s+(\w+\s+){0,2}thang truoc',
+        ).hasMatch(normalized) ||
+        (normalized.contains('so sanh') && !normalized.contains(' voi '));
+  }
+
+  /// The latest such month when no year is given: in January, "tháng 10" is
+  /// last October, not one that has no data yet.
+  static DateTime namedMonth(int month, int? year, DateTime reference) =>
+      DateTime(
+        year ?? (month > reference.month ? reference.year - 1 : reference.year),
+        month,
+      );
+
   /// `current` or `YYYY-MM` derived from "tháng trước" / "tháng 8/2026".
   static String periodFor(String question, {DateTime? now}) {
     final reference = now ?? DateTime.now();
     final normalized = normalize(question);
     DateTime? month;
-    if (normalized.contains('thang truoc') ||
+    if ((normalized.contains('thang truoc') &&
+            !lastMonthIsBaseline(normalized)) ||
         normalized.contains('last month')) {
       month = DateTime(reference.year, reference.month - 1);
     } else {
@@ -393,8 +501,11 @@ abstract final class ChatRoutingRules {
       ).firstMatch(normalized);
       final value = int.tryParse(match?.group(1) ?? '');
       if (value != null && value >= 1 && value <= 12) {
-        final year = int.tryParse(match?.group(2) ?? '') ?? reference.year;
-        month = DateTime(year, value);
+        month = namedMonth(
+          value,
+          int.tryParse(match?.group(2) ?? ''),
+          reference,
+        );
       }
     }
     if (month == null) return 'current';

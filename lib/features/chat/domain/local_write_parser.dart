@@ -52,6 +52,17 @@ abstract final class LocalWriteParser {
     ' refund ',
   ];
 
+  // Only today and yesterday are read on device; any other date needs the LLM.
+  static final _otherDate = RegExp(
+    r'(?<![\p{L}\d])(ngày\s+\d|ngày (mai|kia|mốt)|hôm (kia|trước|nọ)|'
+    r'(tuần|tháng) (trước|qua|sau)|'
+    r'thứ\s+(\d|hai|ba|tư|năm|sáu|bảy)|chủ nhật)|'
+    r'(?<!\d)\d{1,2}[/-]\d{1,2}(?!\d)|'
+    r'(?<![\p{L}\d])(ngay \d|hom kia|hom truoc|tuan truoc|thang truoc)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   static const _incomeMarkers = [
     ' thu ',
     ' luong ',
@@ -127,6 +138,7 @@ abstract final class LocalWriteParser {
     }
     if (ChatRoutingRules.isReadOnlyQuestion(text)) return null;
     if (_notSimple.any(padded.contains)) return null;
+    if (_otherDate.hasMatch(text)) return null;
     // "thu nhập" folds to "thu nhap"; it is income, not "nhập" (enter).
     final income = _incomeMarkers.any(padded.contains);
     final expense = _expenseMarkers.any(

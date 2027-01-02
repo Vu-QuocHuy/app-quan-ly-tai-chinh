@@ -84,7 +84,7 @@ const size = (app, part) => {
 function resultText(part, e) {
   return {
     voice: () => e.text ? `"${e.text}"` : 'Chưa nghe rõ câu nói',
-    ocr: () => [e.seller, e.total > 0 ? `Tổng tiền ${vn(e.total)} đ` : 'Không thấy tổng tiền'].filter(Boolean).join(', '),
+    ocr: () => [e.seller, e.total > 0 ? `Tổng tiền ${vn(e.total)} đ` : 'Không thấy tổng tiền', e.lines ? `${e.lines} dòng` : null].filter(Boolean).join(', '),
     chat: () => ({ local: 'Trả lời ngay trên máy', cloud: 'Đã gửi câu hỏi lên AI', fallback: 'Trả lời khi không có mạng' })[e.route],
   }[part]();
 }
@@ -92,7 +92,8 @@ function resultText(part, e) {
 function traceTable(events, v, part) {
   const chat = part === 'chat';
   const columns = chat ? ['Lần', 'Xử lý', 'Thời gian', 'Gọi AI', 'Token']
-    : ['Lần', part === 'ocr' ? 'Hóa đơn' : 'Nội dung nhận diện', 'Thời gian', 'RAM đỉnh'];
+    : part === 'ocr' ? ['Lần', 'Hóa đơn', 'Thời gian', 'RAM đỉnh']
+    : ['Lần', 'Nội dung nhận diện', 'Độ dài câu nói', 'Thời gian', 'RAM đỉnh'];
   const body = el('tbody');
   const total = last(events).number ?? events.length;
   for (let i = events.length - 1; i >= 0; i--) {
@@ -100,7 +101,8 @@ function traceTable(events, v, part) {
     const number = el('td', '', '#' + String(e.number ?? total - events.length + i + 1).padStart(2, '0'));
     if (e.first) number.append(el('small', '', 'Cold Start'));
     const metrics = chat ? [e.calls ?? '—', e.tokens == null ? '—' : vn(e.tokens)] : [mb(e.peakRamKb)];
-    body.append(el('tr', '', number, el('td', '', resultText(part, e) || '—'),
+    const length = part === 'voice' ? el('td', '', e.audioMs ? time(e.audioMs) : '—') : null;
+    body.append(el('tr', '', number, el('td', '', resultText(part, e) || '—'), length,
       el('td', '', time(e.wallMs)), ...metrics.map(value => el('td', '', value))));
   }
   const table = el('table', '', el('thead', '', el('tr', '', ...columns.map(c => el('th', '', c)))), body);
@@ -143,6 +145,8 @@ function shape(tag, attrs, text) {
   if (text) node.textContent = text;
   return node;
 }
+const RAM_SPAN = 120;  // seconds drawn
+const inChart = points => points.filter(p => last(points)[0] - p[0] <= RAM_SPAN);
 function ramCard(app, v, top) {
   const card = el('section', `card ram ${v}`, el('h3', '', 'Mức RAM đang dùng'));
   const points = app.ram;
@@ -151,9 +155,9 @@ function ramCard(app, v, top) {
     return card;
   }
   card.append(el('div', 'nums', num(app.live ? 'Hiện tại' : 'Lúc rời ứng dụng', mb(last(points)[1]), true),
-    num('Cao nhất trong biểu đồ', mb(Math.max(...points.map(p => p[1]))))));
-  const W = 600, H = 110, end = last(points)[0], span = 120;
-  const seen = points.filter(p => end - p[0] <= span);
+    num('Cao nhất từ khi mở ứng dụng', mb(app.ram_peak || Math.max(...points.map(p => p[1]))))));
+  const W = 600, H = 110, end = last(points)[0], span = RAM_SPAN;
+  const seen = inChart(points);
   const x = t => W - (end - t) / span * W, y = kb => H - 18 - kb / top * (H - 34);
   const svg = shape('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Mức RAM trong 2 phút, ${NAMES[v]}` });
   svg.append(shape('line', { x1: 0, x2: W, y1: y(0), y2: y(0), stroke: 'var(--line)' }),
@@ -177,8 +181,13 @@ function warnings(apps) {
   for (const part of ['ocr', 'voice']) {
     const [a, b] = ['before', 'after'].map(v => last(apps[v].events[part]));
     if (!a || !b) continue;
-    const key = e => (e.usedBefore || []).filter(p => p !== 'chat').join();
-    if (key(a) !== key(b)) list.push(`${PARTS[part]}: hai ứng dụng chưa làm cùng thứ tự thao tác nên chưa so được mức RAM. Đóng hẳn cả hai rồi làm lại theo cùng thứ tự.`);
+    // Models stay in memory, so a peak only compares when the same ones were open.
+    const other = part === 'ocr' ? 'voice' : 'ocr';
+    const had = e => (e.usedBefore || []).includes(other);
+    if (had(a) !== had(b)) {
+      const [more, less] = had(a) ? ['before', 'after'] : ['after', 'before'];
+      list.push(`${PARTS[part]}: lần gần nhất ở "${NAMES[more]}" chạy sau khi đã dùng "${PARTS[other]}", còn ở "${NAMES[less]}" thì chưa, nên chưa so được mức RAM. Thời gian vẫn so được. Để so RAM, mở "${NAMES[less]}", dùng "${PARTS[other]}" một lần rồi làm lại "${PARTS[part]}".`);
+    }
     if (a.first !== b.first) list.push(`${PARTS[part]}: một bên là lần đầu mở mô hình nên chưa so được thời gian. Làm thêm một lần nữa.`);
   }
   return list;
@@ -196,7 +205,7 @@ async function refresh() {
   }[state.phone];
   const apps = state.apps, order = ['before', 'after'];
   const key = JSON.stringify(order.map(v => [apps[v].live, apps[v].events, apps[v].models, apps[v].problem]));
-  const peak = Math.max(...order.flatMap(v => apps[v].ram.map(p => p[1])), 1);
+  const peak = Math.max(...order.flatMap(v => inChart(apps[v].ram).map(p => p[1])), 1);
   const top = Math.ceil(peak / 1024 / 100) * 100 * 1024;  // both charts share one scale
   const charts = order.map(v => ramCard(apps[v], v, top));
   if (key === shown) {

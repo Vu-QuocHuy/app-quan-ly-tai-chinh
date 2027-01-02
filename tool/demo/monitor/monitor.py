@@ -40,7 +40,7 @@ class Board:
     @staticmethod
     def _empty():
         return {v: {"seen": 0, "run": "", "problem": None, "models": None, "temp": None,
-                    "ram": [], "events": {p: [] for p in PARTS}} for v in VARIANTS}
+                    "ram": [], "ram_peak": 0, "events": {p: [] for p in PARTS}} for v in VARIANTS}
 
     def _load(self):
         try:
@@ -69,7 +69,7 @@ class Board:
             app = self.apps[data["variant"]]
             now = self.clock()
             if app["run"] != data.get("run"):
-                app["run"], app["ram"] = data.get("run"), []
+                app["run"], app["ram"], app["ram_peak"] = data.get("run"), [], 0
             app.update(seen=now, problem=data.get("problem"), models=data.get("models") or app["models"],
                        temp=data.get("batteryTempC"))
             ram_kb = data.get("ramKb") if isinstance(data.get("ramKb"), (int, float)) else None
@@ -86,6 +86,8 @@ class Board:
                         ram_kb = max(ram_kb, peak_kb) if ram_kb is not None else peak_kb
             if ram_kb is not None:
                 app["ram"] = (app["ram"] + [[round(now, 1), ram_kb]])[-RAM_POINTS:]
+                # The chart forgets old points; this is the peak of the whole app run.
+                app["ram_peak"] = max(app.get("ram_peak") or 0, ram_kb)
             if new:
                 self._save()
 

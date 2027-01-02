@@ -148,6 +148,23 @@ void main() {
     expect(turn['first'], isFalse);
   });
 
+  test('a tap on Save or Cancel is not reported as an answer', () async {
+    final m = monitor()..start();
+    addTearDown(m.dispose);
+    AiLabTurn turn(String id, {bool confirmation = false}) => AiLabTurn(
+      messageId: id,
+      route: AiLabRoute.local,
+      llmCalls: 0,
+      durationMs: 2,
+      confirmation: confirmation,
+    );
+    store
+      ..recordTurn(turn('command'))
+      ..recordTurn(turn('tap', confirmation: true));
+    await pumpEventQueue();
+    expect(events(), hasLength(1));
+  });
+
   test('the overrides measure the real voice and receipt services', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

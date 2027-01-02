@@ -878,7 +878,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await _sendTurn(question, keepInput: keepInput);
     } finally {
       turn.end();
-      _recordAiLabTurn();
+      // Only the Save and Cancel buttons keep the typed text.
+      _recordAiLabTurn(confirmation: keepInput);
       _drainAiLabPrompt();
     }
   }
@@ -902,7 +903,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// AI Lab (debug): remember how the last assistant message was served.
-  void _recordAiLabTurn() {
+  void _recordAiLabTurn({required bool confirmation}) {
     if (!AiLabConfig.tooling) return;
     final tokens = AiLabStore.instance.takeTurnTokens();
     final event = AiTelemetry.instance.events
@@ -919,7 +920,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     if (event == null || reply == null) return;
     AiLabStore.instance.recordTurn(
-      aiLabTurnFrom(messageId: reply.id, event: event, tokens: tokens),
+      aiLabTurnFrom(
+        messageId: reply.id,
+        event: event,
+        tokens: tokens,
+        confirmation: confirmation,
+      ),
     );
   }
 

@@ -94,6 +94,7 @@ final class AiLabTurn {
     required this.llmCalls,
     required this.durationMs,
     this.tokens,
+    this.confirmation = false,
   });
 
   final String messageId;
@@ -103,6 +104,9 @@ final class AiLabTurn {
 
   /// Tokens of the turn's chat calls; `null` when the server reported none.
   final int? tokens;
+
+  /// The user tapped Save or Cancel instead of asking something.
+  final bool confirmation;
 }
 
 @immutable

@@ -5,7 +5,9 @@ import '../../ingestion/domain/quick_transaction_parser.dart';
 import '../../invoices/domain/invoice_filters.dart';
 import '../../invoices/domain/invoice_models.dart';
 import '../../invoices/domain/invoice_repository.dart';
+import 'chat_day_range.dart';
 import 'chat_models.dart';
+import 'chat_routing_rules.dart';
 import 'local_chat_tools.dart';
 
 class LocalChatAssistant {
@@ -124,6 +126,7 @@ class LocalChatAssistant {
     final normalized = _normalize(question);
     final month = _monthFromQuestion(normalized, reference);
     final monthKey = MonthUtils.key(month);
+    final range = ChatDayRange.from(normalized, reference);
     final merchantQuery = _merchantQuery(question);
     final amountBounds = _amountBounds(question);
     final citation = ChatCitation(
@@ -196,8 +199,14 @@ class LocalChatAssistant {
       final names = {
         for (final category in categories) category.id: category.name,
       };
+      final period = range?.title ?? 'Trong ${MonthUtils.label(month)}';
+      final periodLabel = range?.title ?? MonthUtils.label(month);
       final monthly = entries
-          .where((entry) => MonthUtils.key(entry.receivedAt) == monthKey)
+          .where(
+            (entry) =>
+                range?.contains(entry.receivedAt) ??
+                MonthUtils.key(entry.receivedAt) == monthKey,
+          )
           .toList(growable: false);
       final total = monthly.fold<int>(
         0,
@@ -230,8 +239,7 @@ class LocalChatAssistant {
         final ranked = totals.entries.toList()
           ..sort((a, b) => b.value.compareTo(a.value));
         if (ranked.isEmpty) {
-          answer =
-              'Trong ${MonthUtils.label(month)}, bạn chưa có khoản thu nào.';
+          answer = '$period, bạn chưa có khoản thu nào.';
         } else {
           final items = ranked
               .take(5)
@@ -241,24 +249,24 @@ class LocalChatAssistant {
               )
               .join('\n');
           answer =
-              'Các nguồn thu trong ${MonthUtils.label(month)} theo danh mục gồm:\n$items';
+              '${range == null ? 'Các nguồn thu trong $periodLabel' : '$periodLabel, các nguồn thu'} theo danh mục gồm:\n$items';
         }
       } else {
         answer =
-            'Trong ${MonthUtils.label(month)}, bạn đã ghi nhận ${monthly.length} khoản thu với tổng thu ${MoneyFormatter.format(total)}.'
+            '$period, bạn đã ghi nhận ${monthly.length} khoản thu với tổng thu ${MoneyFormatter.format(total)}.'
             '${total > 0 ? ' 👏 Tiếp tục phát huy nhé!' : ''}';
       }
       return ChatReply(
         text: answer,
         citations: [
           ChatCitation(
-            label: 'Dữ liệu khoản thu ${MonthUtils.label(month)}',
+            label: 'Dữ liệu khoản thu $periodLabel',
             sourceType: 'local',
             sourceId: monthKey,
           ),
         ],
         facts: [
-          ChatFact('period', MonthUtils.label(month)),
+          ChatFact('period', periodLabel),
           ChatFact('income_count', '${monthly.length}'),
           ChatFact('income_total_minor_vnd', '$total'),
         ],
@@ -299,6 +307,23 @@ class LocalChatAssistant {
         citations: _anomalyCitations(citation, insights.anomalies),
         facts: _insightFacts(insights, month),
       );
+    }
+    final target = ChatRoutingRules.spendingTarget(question);
+    if (target != null &&
+        normalized.contains('bao nhieu') &&
+        RegExp(r'\b(chi|tieu|mua)\b').hasMatch(normalized) &&
+        !normalized.contains('hoa don') &&
+        !_isRankingQuestion(normalized) &&
+        !_isComparisonQuestion(normalized)) {
+      return _targetAnswer(tools, question, target, range, month);
+    }
+    if (range != null &&
+        !normalized.contains('hoa don') &&
+        !_isComparisonQuestion(normalized) &&
+        (_isCategoryQuestion(normalized) ||
+            _isRankingQuestion(normalized) ||
+            (merchantQuery == null && _isTotalQuestion(normalized)))) {
+      return _rangeAnswer(tools, normalized, range, monthKey);
     }
     if ((_isCategoryQuestion(normalized) || _isRankingQuestion(normalized)) &&
         !normalized.contains('tim hoa don')) {
@@ -391,6 +416,161 @@ class LocalChatAssistant {
           'Mình chưa bắt đúng ý bạn. Bạn thử hỏi về tổng thu, tổng chi, ngân sách, '
           'danh mục chi tiêu, so sánh các tháng hoặc dự báo chi tiêu nhé.',
       citations: const [],
+    );
+  }
+
+  /// Spending on one category or at one shop, e.g. "Tháng này tôi chi bao
+  /// nhiêu cho mua sắm?" or "… tại Highlands?".
+  Future<ChatReply> _targetAnswer(
+    LocalChatTools tools,
+    String question,
+    ({String name, bool isPlace}) target,
+    ChatDayRange? range,
+    DateTime month,
+  ) async {
+    // "Tôi đã chi ở Cửa hàng A bao nhiêu?" names no period: count everything.
+    final always =
+        target.isPlace &&
+        range == null &&
+        !_normalize(question).contains('thang');
+    final label = always
+        ? 'Từ trước đến nay'
+        : range?.title ?? MonthUtils.label(month);
+    final title = always || range != null ? label : 'Trong $label';
+    final invoices = await tools.confirmedInRange(
+      always
+          ? DateTime(1970)
+          : range?.start ?? DateTime(month.year, month.month),
+      always
+          ? DateTime(2200)
+          : range?.end ?? DateTime(month.year, month.month + 1),
+    );
+    final category = target.isPlace
+        ? null
+        : (await tools.categories())
+              .where((item) => _normalize(item.name) == target.name)
+              .firstOrNull;
+    final name = _asTyped(question, target.name);
+    final known = target.isPlace || category != null;
+    final matching = invoices
+        .where(
+          (invoice) => category != null
+              ? invoice.categoryId == category.id
+              : !target.isPlace ||
+                    ' ${_normalize(invoice.sellerName)} '.contains(
+                      ' ${target.name} ',
+                    ),
+        )
+        .toList(growable: false);
+    final total = matching.fold<int>(0, (sum, item) => sum + item.totalMinor);
+    final amount = MoneyFormatter.format(total);
+    final text = !known
+        ? '$title, tổng chi của bạn là $amount. '
+              'Mình chưa tách riêng được khoản “$name”.'
+        : category != null
+        ? '$title, bạn chi $amount cho ${category.name}.'
+        : matching.isEmpty
+        ? '$title, mình chưa thấy hóa đơn nào tại “$name”; tổng chi là 0 đ.'
+        : '$title, bạn chi $amount tại “$name” (${matching.length} hóa đơn).';
+    return ChatReply(
+      text: text,
+      citations: [
+        ChatCitation(
+          label: 'Dữ liệu hóa đơn $label',
+          sourceType: 'local',
+          sourceId: MonthUtils.key(month),
+          capturedAt: DateTime.now(),
+        ),
+      ],
+      facts: [
+        ChatFact('period', label),
+        ChatFact('invoice_count', '${matching.length}'),
+        ChatFact('total_minor_vnd', '$total'),
+      ],
+    );
+  }
+
+  /// The words of [question] that normalize to [name], with their accents.
+  String _asTyped(String question, String name) {
+    final words = question.split(RegExp(r'[\s,.?!]+'));
+    for (var start = 0; start < words.length; start++) {
+      for (var end = start + 1; end <= words.length; end++) {
+        final part = words.sublist(start, end).join(' ');
+        if (_normalize(part) == name) return part.trim();
+      }
+    }
+    return name;
+  }
+
+  /// Spending of one day or week, from the same confirmed invoices that the
+  /// month totals use.
+  Future<ChatReply> _rangeAnswer(
+    LocalChatTools tools,
+    String normalized,
+    ChatDayRange range,
+    String monthKey,
+  ) async {
+    final invoices = await tools.confirmedInRange(range.start, range.end);
+    final names = {
+      for (final category in await tools.categories())
+        category.id: category.name,
+    };
+    int sum(Iterable<InvoiceEntity> items) =>
+        items.fold<int>(0, (total, invoice) => total + invoice.totalMinor);
+    final total = sum(invoices);
+    final asked = names.entries
+        .where((entry) => normalized.contains(_normalize(entry.value)))
+        .firstOrNull;
+
+    final String text;
+    if (invoices.isEmpty) {
+      text =
+          '${range.title}, mình chưa thấy hóa đơn nào được ghi nhận; tổng chi là 0 đ.';
+    } else if (asked != null) {
+      final amount = sum(
+        invoices.where((invoice) => invoice.categoryId == asked.key),
+      );
+      text =
+          '${range.title}, bạn chi ${MoneyFormatter.format(amount)} cho ${asked.value}.';
+    } else if (_isCategoryQuestion(normalized) ||
+        _isRankingQuestion(normalized)) {
+      final totals = <String, int>{};
+      for (final invoice in invoices) {
+        totals.update(
+          invoice.categoryId ?? '',
+          (value) => value + invoice.totalMinor,
+          ifAbsent: () => invoice.totalMinor,
+        );
+      }
+      final ranked = totals.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final items = ranked
+          .take(3)
+          .map(
+            (entry) =>
+                '• ${names[entry.key] ?? 'Chưa phân loại'}: ${MoneyFormatter.format(entry.value)}',
+          )
+          .join('\n');
+      text = '${range.title}, các danh mục chi nhiều nhất gồm:\n$items';
+    } else {
+      text =
+          '${range.title}, bạn đã ghi nhận ${invoices.length} hóa đơn, tổng cộng ${MoneyFormatter.format(total)}.';
+    }
+    return ChatReply(
+      text: text,
+      citations: [
+        ChatCitation(
+          label: 'Dữ liệu hóa đơn ${range.title}',
+          sourceType: 'local',
+          sourceId: monthKey,
+          capturedAt: DateTime.now(),
+        ),
+      ],
+      facts: [
+        ChatFact('period', range.title),
+        ChatFact('invoice_count', '${invoices.length}'),
+        ChatFact('total_minor_vnd', '$total'),
+      ],
     );
   }
 
@@ -827,16 +1007,24 @@ class LocalChatAssistant {
       value.contains('chi tieu');
 
   DateTime _monthFromQuestion(String value, DateTime reference) {
-    if (value.contains('thang truoc')) return MonthUtils.shift(reference, -1);
+    // "So với tháng trước" asks about this month; last month is the baseline.
+    if (value.contains('thang truoc') &&
+        !ChatRoutingRules.lastMonthIsBaseline(value)) {
+      return MonthUtils.shift(reference, -1);
+    }
     if (value.contains('thang sau')) return MonthUtils.shift(reference, 1);
     final match = RegExp(
-      r'thang\s+(\d{1,2})(?:\s*[/-]\s*(\d{4}))?',
+      // _normalize has already turned the slash of "10/2026" into a space.
+      r'thang\s+(\d{1,2})(?:\s+(\d{4})\b)?',
     ).firstMatch(value);
     if (match == null) return MonthUtils.normalize(reference);
     final month = int.parse(match.group(1)!);
-    final year = int.tryParse(match.group(2) ?? '') ?? reference.year;
     if (month < 1 || month > 12) return MonthUtils.normalize(reference);
-    return DateTime(year, month);
+    return ChatRoutingRules.namedMonth(
+      month,
+      int.tryParse(match.group(2) ?? ''),
+      reference,
+    );
   }
 
   String _normalize(String value) {

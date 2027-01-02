@@ -108,6 +108,8 @@ class DemoMonitor {
   void _onStore() {
     for (final turn in _store.recentTurns) {
       if (!_turns.add(turn.messageId)) continue;
+      // A tap on Save or Cancel never needs AI, so it is not a result.
+      if (turn.confirmation) continue;
       _add('chat', {
         'wallMs': turn.durationMs,
         'calls': turn.llmCalls,

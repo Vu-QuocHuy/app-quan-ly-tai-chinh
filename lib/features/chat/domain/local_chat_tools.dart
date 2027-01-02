@@ -47,6 +47,24 @@ class LocalChatTools {
     );
   }
 
+  /// Confirmed invoices dated from [start] up to, not including, [end].
+  Future<List<InvoiceEntity>> confirmedInRange(
+    DateTime start,
+    DateTime end,
+  ) async {
+    final items = await _repository
+        .watchInvoiceSummaries(
+          filter: const InvoiceFilter(status: InvoiceStatus.confirmed),
+        )
+        .first;
+    return items
+        .where((invoice) {
+          final date = invoice.issuedAt ?? invoice.createdAt;
+          return !date.isBefore(start) && date.isBefore(end);
+        })
+        .toList(growable: false);
+  }
+
   Future<InvoicePage> searchTransactions({
     required InvoiceFilter filter,
     int limit = 10,
